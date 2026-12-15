@@ -1,0 +1,11 @@
+[package]
+name = "alphacontrol-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "alphactl"
+path = "src/main.rs"
+
+[dependencies]
+alphacontrol-core = { path = "../core" }
