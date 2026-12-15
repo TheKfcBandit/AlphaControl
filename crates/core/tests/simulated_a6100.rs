@@ -285,6 +285,7 @@ fn live_view_is_never_requested() {
     camera.toggle_movie().unwrap();
     camera.toggle_movie().unwrap();
     camera.capture_still(&dir).unwrap();
+    camera.set(code::FOCUS_MODE, 1).unwrap();
     camera.focus_nudge(3).unwrap();
     for _ in 0..5 {
         camera.refresh().unwrap();
@@ -320,4 +321,73 @@ fn read_only_and_button_properties_refuse_values() {
     // Raw protocol errors carry the camera's answer.
     let err = camera.set_direct(code::ISO, dt::UINT32, 800).unwrap_err();
     assert!(err.to_string().contains("access denied"), "{err}");
+}
+
+#[test]
+fn the_mode_dial_locks_settings_and_the_advice_says_why() {
+    use alphacontrol_core::advice::{why_locked, Facts};
+    let (mut camera, sim) = connect();
+    assert!(view(&camera, code::SHUTTER_SPEED).enabled);
+
+    // Somebody turns the dial on the camera to Movie (P).
+    sim.turn_dial(code::EXPOSURE_PROGRAM, 0x8050);
+    camera.refresh().unwrap();
+    assert!(!view(&camera, code::SHUTTER_SPEED).enabled);
+    assert!(!view(&camera, code::F_NUMBER).enabled);
+    assert!(view(&camera, code::ISO).enabled);
+    let why = why_locked(code::SHUTTER_SPEED, Facts(camera.props()));
+    assert!(why.contains("Movie (P)") && why.contains("S or M"), "{why}");
+
+    // Intelligent Auto takes everything over.
+    sim.turn_dial(code::EXPOSURE_PROGRAM, 0x8000);
+    camera.refresh().unwrap();
+    assert!(!view(&camera, code::ISO).enabled);
+    assert!(!view(&camera, code::WHITE_BALANCE).enabled);
+    assert!(camera.set(code::WHITE_BALANCE, 4).is_err());
+    assert_eq!(sim.value(code::WHITE_BALANCE), Some(2));
+}
+
+#[test]
+fn manual_focus_steps_need_manual_focus() {
+    use alphacontrol_core::advice::{why_locked, Facts};
+    let (mut camera, _sim) = connect();
+    assert!(camera.focus_nudge(1).is_err());
+    assert!(why_locked(code::FOCUS_NEAR_FAR, Facts(camera.props())).contains("MF"));
+    camera.set(code::FOCUS_MODE, 1).unwrap();
+    camera.focus_nudge(1).unwrap();
+}
+
+#[test]
+fn the_a6100_has_no_zoom_over_usb() {
+    use alphacontrol_core::advice::{usb_zoom_problem, Facts};
+    let (mut camera, _sim) = connect();
+    assert!(!camera.has_control(code::ZOOM_OPERATION));
+    assert!(matches!(camera.zoom(1), Err(Error::Unsupported(_))));
+    assert!(usb_zoom_problem(false, Facts(camera.props())).is_some());
+}
+
+#[test]
+fn newer_bodies_zoom_over_usb() {
+    let (sim, handle) = SimCamera::with_usb_zoom();
+    let mut camera = SonyCamera::connect(Box::new(sim)).unwrap();
+    camera.timing = Timing::instant();
+    assert!(camera.has_control(code::ZOOM_OPERATION));
+
+    camera.zoom(1).unwrap();
+    camera.refresh().unwrap();
+    camera.refresh().unwrap();
+    assert_eq!(handle.value(code::ZOOM_SCALE), Some(1200));
+    camera.zoom(0).unwrap();
+    camera.refresh().unwrap();
+    assert_eq!(handle.value(code::ZOOM_SCALE), Some(1200));
+    assert_eq!(view(&camera, code::ZOOM_SCALE).text, "1.2\u{d7}");
+
+    // One byte, signed: +1 tele, 0 stop.
+    let sent: Vec<Vec<u8>> = handle
+        .log()
+        .into_iter()
+        .filter(|o| o.opcode == op::CONTROL && o.params == [code::ZOOM_OPERATION as u32])
+        .map(|o| o.data_out)
+        .collect();
+    assert_eq!(sent, [vec![1], vec![0]]);
 }

@@ -29,7 +29,9 @@ pub mod code {
     pub const WB_SHIFT_GM: u16 = 0xD210;
     pub const ASPECT_RATIO: u16 = 0xD211;
     pub const FOCUS_STATUS: u16 = 0xD213;
-    pub const ZOOM: u16 = 0xD214;
+    /// libgphoto2 calls this "Zoom"; Sony's own name is "predicted maximum
+    /// file size". It has nothing to do with the lens.
+    pub const PREDICTED_FILE_SIZE: u16 = 0xD214;
     pub const OBJECT_IN_MEMORY: u16 = 0xD215;
     pub const AEL_INDICATION: u16 = 0xD217;
     pub const BATTERY_LEVEL: u16 = 0xD218;
@@ -45,8 +47,27 @@ pub mod code {
     pub const FOCUS_MAGNIFIER_STATUS: u16 = 0xD22D;
     pub const LIVE_VIEW_EFFECT: u16 = 0xD231;
     pub const MF_ADJUST_ENABLED: u16 = 0xD235;
+    pub const AF_MF_HOLD_ENABLED: u16 = 0xD236;
+    pub const PICTURE_PROFILE: u16 = 0xD23F;
+    pub const CREATIVE_STYLE: u16 = 0xD240;
+    pub const MOVIE_FORMAT: u16 = 0xD241;
+    pub const MOVIE_SETTING: u16 = 0xD242;
+    pub const MEDIA_STATUS: u16 = 0xD248;
+    pub const MEDIA_SHOTS_LEFT: u16 = 0xD249;
+    pub const MEDIA_TIME_LEFT: u16 = 0xD24A;
     pub const AWBL_INDICATION: u16 = 0xD24E;
+    pub const INTERVAL_REC: u16 = 0xD24F;
+    pub const OVERHEAT: u16 = 0xD251;
+    pub const JPEG_QUALITY: u16 = 0xD252;
+    pub const FILE_FORMAT: u16 = 0xD253;
+    pub const AF_TRACKING_SENSITIVITY: u16 = 0xD255;
     pub const PRIORITY_MODE: u16 = 0xD25A;
+    pub const ZOOM_ENABLED: u16 = 0xD25B;
+    pub const ZOOM_SCALE: u16 = 0xD25C;
+    pub const ZOOM_SETTING: u16 = 0xD25F;
+    pub const ZOOM_TYPE: u16 = 0xD260;
+    pub const WIRELESS_FLASH: u16 = 0xD262;
+    pub const RED_EYE: u16 = 0xD263;
 
     // Controls: things you press rather than set.
     pub const SHUTTER_HALF: u16 = 0xD2C1;
@@ -65,6 +86,9 @@ pub mod code {
     pub const FOCUS_NEAR_FAR: u16 = 0xD2D1;
     pub const AF_MF_HOLD: u16 = 0xD2D2;
     pub const AWBL_BUTTON: u16 = 0xD2D9;
+    /// Power zoom: +1 towards tele, -1 towards wide, 0 stops. Bodies from
+    /// about 2020 on have it; the a6100 does not.
+    pub const ZOOM_OPERATION: u16 = 0xD2DD;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -73,6 +97,7 @@ pub enum Group {
     Exposure,
     Color,
     Focus,
+    Zoom,
     Image,
     Status,
     Control,
@@ -94,6 +119,10 @@ pub enum Kind {
     ShiftAb,
     /// White balance fine-tune along green-magenta, centred on 192.
     ShiftGm,
+    /// Zoom magnification times 1000.
+    ZoomScale,
+    Bytes,
+    Seconds,
     Table(Table),
     Raw,
 }
@@ -229,7 +258,18 @@ const EXPOSURE_PROGRAM: Table = &[
     (0x8051, "Movie (A)"),
     (0x8052, "Movie (S)"),
     (0x8053, "Movie (M)"),
-    (0x8054, "Movie (scene)"),
+    (0x8054, "Movie (auto)"),
+    (0x8059, "S&Q movie (P)"),
+    (0x805A, "S&Q movie (A)"),
+    (0x805B, "S&Q movie (S)"),
+    (0x805C, "S&Q movie (M)"),
+    (0x805D, "S&Q movie (auto)"),
+    (0x8019, "Pet"),
+    (0x801A, "Gourmet"),
+    (0x801B, "Fireworks"),
+    (0x801C, "High sensitivity"),
+    (0x8020, "Memory recall"),
+    (0x8040, "3D sweep panorama"),
     (0x8060, "Intelligent Auto, flash off"),
     (0x8070, "Picture effect"),
     (0x8080, "High frame rate (P)"),
@@ -301,7 +341,138 @@ const PICTURE_EFFECT: Table = &[
     (0x8052, "Partial colour: blue"),
     (0x8053, "Partial colour: yellow"),
     (0x8060, "High contrast mono"),
+    (0x8070, "Soft focus: low"),
+    (0x8071, "Soft focus: mid"),
+    (0x8072, "Soft focus: high"),
+    (0x8080, "HDR painting: low"),
+    (0x8081, "HDR painting: mid"),
+    (0x8082, "HDR painting: high"),
+    (0x8090, "Rich-tone mono"),
+    (0x80A0, "Miniature: auto"),
+    (0x80A1, "Miniature: top"),
+    (0x80A2, "Miniature: middle (horizontal)"),
+    (0x80A3, "Miniature: bottom"),
+    (0x80A4, "Miniature: right"),
+    (0x80A5, "Miniature: middle (vertical)"),
+    (0x80A6, "Miniature: left"),
+    (0x80B0, "Watercolour"),
+    (0x80C0, "Illustration: low"),
+    (0x80C1, "Illustration: mid"),
+    (0x80C2, "Illustration: high"),
 ];
+
+const CREATIVE_STYLE: Table = &[
+    (0x01, "Standard"),
+    (0x02, "Vivid"),
+    (0x03, "Portrait"),
+    (0x04, "Landscape"),
+    (0x05, "Sunset"),
+    (0x06, "Black & white"),
+    (0x07, "Light"),
+    (0x08, "Neutral"),
+    (0x09, "Clear"),
+    (0x0A, "Deep"),
+    (0x0B, "Night scene"),
+    (0x0C, "Autumn leaves"),
+    (0x0D, "Sepia"),
+    (0x0E, "Custom 1"),
+    (0x0F, "Custom 2"),
+    (0x10, "Custom 3"),
+    (0x11, "Custom 4"),
+    (0x12, "Custom 5"),
+    (0x13, "Custom 6"),
+];
+
+const PICTURE_PROFILE: Table = &[
+    (0x00, "Off"),
+    (0x01, "PP1"),
+    (0x02, "PP2"),
+    (0x03, "PP3"),
+    (0x04, "PP4"),
+    (0x05, "PP5"),
+    (0x06, "PP6"),
+    (0x07, "PP7"),
+    (0x08, "PP8"),
+    (0x09, "PP9"),
+    (0x0A, "PP10"),
+    (0x0B, "PP11"),
+];
+
+const MOVIE_FORMAT: Table = &[
+    (0x03, "AVCHD"),
+    (0x08, "XAVC S 4K"),
+    (0x09, "XAVC S HD"),
+    (0x0A, "XAVC HS 8K"),
+    (0x0B, "XAVC HS 4K"),
+    (0x0C, "XAVC S 4K"),
+    (0x0D, "XAVC S HD"),
+    (0x0E, "XAVC S-I 4K"),
+    (0x0F, "XAVC S-I HD"),
+];
+
+const MOVIE_SETTING: Table = &[
+    (0x01, "60p 50M"),
+    (0x02, "30p 50M"),
+    (0x03, "24p 50M"),
+    (0x06, "60i 24M (FX)"),
+    (0x08, "60i 17M (FH)"),
+    (0x18, "60p 25M"),
+    (0x1A, "30p 16M"),
+    (0x1C, "120p 100M"),
+    (0x1E, "120p 60M"),
+    (0x20, "30p 100M"),
+    (0x22, "24p 100M"),
+    (0x23, "30p 60M"),
+    (0x25, "24p 60M"),
+];
+
+const JPEG_QUALITY: Table = &[
+    (0x01, "Extra fine"),
+    (0x02, "Fine"),
+    (0x03, "Standard"),
+    (0x04, "Light"),
+];
+
+const FILE_FORMAT: Table = &[
+    (0x01, "RAW"),
+    (0x02, "RAW + JPEG"),
+    (0x03, "JPEG"),
+    (0x04, "RAW + HEIF"),
+    (0x05, "HEIF"),
+];
+
+const ZOOM_SETTING: Table = &[
+    (0x01, "Optical zoom only"),
+    (0x02, "Smart zoom"),
+    (0x03, "Clear Image Zoom"),
+    (0x04, "Digital zoom"),
+];
+
+const ZOOM_TYPE: Table = &[
+    (0x01, "Optical"),
+    (0x02, "Smart"),
+    (0x03, "Clear Image"),
+    (0x04, "Digital"),
+];
+
+const AF_TRACKING: Table = &[
+    (0x01, "1 (locked on)"),
+    (0x02, "2"),
+    (0x03, "3 (standard)"),
+    (0x04, "4"),
+    (0x05, "5 (responsive)"),
+];
+
+const OVERHEAT: Table = &[
+    (0x00, "Normal"),
+    (0x01, "Getting hot"),
+    (0x02, "Overheating"),
+];
+
+const MEDIA_STATUS: Table = &[(0x00, "OK"), (0x01, "No card"), (0x02, "Card error")];
+
+const OFF_ON_0_1: Table = &[(0, "Off"), (1, "On")];
+const DISABLED_ENABLED: Table = &[(0, "Not available"), (1, "Available")];
 
 const IMAGE_SIZE: Table = &[(1, "Large"), (2, "Medium"), (3, "Small")];
 const ASPECT_RATIO: Table = &[(1, "3:2"), (2, "16:9"), (3, "4:3"), (4, "1:1")];
@@ -478,6 +649,22 @@ pub const REGISTRY: &[PropMeta] = &[
         Kind::Table(PICTURE_EFFECT),
         Direct,
     ),
+    meta(
+        code::CREATIVE_STYLE,
+        "creativestyle",
+        "Creative style",
+        Color,
+        Kind::Table(CREATIVE_STYLE),
+        Direct,
+    ),
+    meta(
+        code::PICTURE_PROFILE,
+        "pictureprofile",
+        "Picture profile",
+        Color,
+        Kind::Table(PICTURE_PROFILE),
+        Direct,
+    ),
     // Focus
     meta(
         code::FOCUS_MODE,
@@ -493,6 +680,14 @@ pub const REGISTRY: &[PropMeta] = &[
         "Focus area",
         Focus,
         Kind::Table(FOCUS_AREA),
+        Direct,
+    ),
+    meta(
+        code::AF_TRACKING_SENSITIVITY,
+        "aftracking",
+        "AF tracking sensitivity",
+        Focus,
+        Kind::Table(AF_TRACKING),
         Direct,
     ),
     meta(
@@ -550,6 +745,54 @@ pub const REGISTRY: &[PropMeta] = &[
         "Save stills to",
         Image,
         Kind::Table(SAVE_DESTINATION),
+        Direct,
+    ),
+    meta(
+        code::FILE_FORMAT,
+        "fileformat",
+        "Still file format",
+        Image,
+        Kind::Table(FILE_FORMAT),
+        Direct,
+    ),
+    meta(
+        code::JPEG_QUALITY,
+        "jpegquality",
+        "JPEG quality",
+        Image,
+        Kind::Table(JPEG_QUALITY),
+        Direct,
+    ),
+    meta(
+        code::RED_EYE,
+        "redeye",
+        "Red-eye reduction",
+        Image,
+        Kind::Table(OFF_ON_0_1),
+        Direct,
+    ),
+    meta(
+        code::WIRELESS_FLASH,
+        "wirelessflash",
+        "Wireless flash",
+        Image,
+        Kind::Table(OFF_ON_0_1),
+        Direct,
+    ),
+    meta(
+        code::MOVIE_FORMAT,
+        "movieformat",
+        "Movie file format",
+        Image,
+        Kind::Table(MOVIE_FORMAT),
+        Direct,
+    ),
+    meta(
+        code::MOVIE_SETTING,
+        "moviesetting",
+        "Movie record setting",
+        Image,
+        Kind::Table(MOVIE_SETTING),
         Direct,
     ),
     meta(
@@ -634,11 +877,11 @@ pub const REGISTRY: &[PropMeta] = &[
         ReadOnly,
     ),
     meta(
-        code::ZOOM,
-        "zoom",
-        "Zoom position",
+        code::PREDICTED_FILE_SIZE,
+        "maxfilesize",
+        "Largest expected still file",
         Status,
-        Kind::Raw,
+        Kind::Bytes,
         ReadOnly,
     ),
     meta(
@@ -656,6 +899,87 @@ pub const REGISTRY: &[PropMeta] = &[
         Status,
         Kind::Table(PRIORITY),
         Direct,
+    ),
+    meta(
+        code::AF_MF_HOLD_ENABLED,
+        "afmfholdenabled",
+        "AF/MF hold available",
+        Status,
+        Kind::Table(NO_YES),
+        ReadOnly,
+    ),
+    meta(
+        code::OVERHEAT,
+        "overheat",
+        "Temperature",
+        Status,
+        Kind::Table(OVERHEAT),
+        ReadOnly,
+    ),
+    meta(
+        code::MEDIA_STATUS,
+        "media",
+        "Memory card",
+        Status,
+        Kind::Table(MEDIA_STATUS),
+        ReadOnly,
+    ),
+    meta(
+        code::MEDIA_SHOTS_LEFT,
+        "shotsleft",
+        "Stills left on card",
+        Status,
+        Kind::Raw,
+        ReadOnly,
+    ),
+    meta(
+        code::MEDIA_TIME_LEFT,
+        "timeleft",
+        "Recording time left",
+        Status,
+        Kind::Seconds,
+        ReadOnly,
+    ),
+    meta(
+        code::INTERVAL_REC,
+        "intervalrec",
+        "Interval shooting",
+        Image,
+        Kind::Table(OFF_ON_1_2),
+        Direct,
+    ),
+    // Zoom
+    meta(
+        code::ZOOM_ENABLED,
+        "zoomenabled",
+        "Zoom over USB",
+        Zoom,
+        Kind::Table(DISABLED_ENABLED),
+        ReadOnly,
+    ),
+    meta(
+        code::ZOOM_SCALE,
+        "zoomscale",
+        "Zoom",
+        Zoom,
+        Kind::ZoomScale,
+        ReadOnly,
+    ),
+    meta(
+        code::ZOOM_SETTING,
+        "zoomsetting",
+        "Zoom range",
+        Zoom,
+        Kind::Table(ZOOM_SETTING),
+        Direct,
+    ),
+    meta(
+        code::ZOOM_TYPE,
+        "zoomtype",
+        "Zoom in use",
+        Zoom,
+        Kind::Table(ZOOM_TYPE),
+        ReadOnly,
     ),
     // Controls
     meta(
@@ -775,6 +1099,14 @@ pub const REGISTRY: &[PropMeta] = &[
         code::FOCUS_NEAR_FAR,
         "nearfar",
         "Manual focus near/far",
+        Control,
+        Kind::Raw,
+        Button,
+    ),
+    meta(
+        code::ZOOM_OPERATION,
+        "zoomop",
+        "Power zoom",
         Control,
         Kind::Raw,
         Button,
@@ -1037,9 +1369,32 @@ pub fn format_value(kind: Kind, value: i64) -> String {
         }
         Kind::ShiftAb => format_shift(value, 'A', 'B'),
         Kind::ShiftGm => format_shift(value, 'G', 'M'),
+        Kind::ZoomScale => {
+            if value <= 0 {
+                "--".into()
+            } else {
+                format!("{}\u{d7}", trim_float(value as f64 / 1000.0, 1))
+            }
+        }
+        Kind::Bytes => {
+            if value <= 0 || value >= 0xFFFF_FFFF {
+                "--".into()
+            } else {
+                format!("{} MB", trim_float(value as f64 / 1_000_000.0, 1))
+            }
+        }
+        Kind::Seconds => {
+            if !(0..0xFFFF_FFFF).contains(&value) {
+                "--".into()
+            } else {
+                format!("{}:{:02}:{:02}", value / 3600, value / 60 % 60, value % 60)
+            }
+        }
         Kind::Table(table) => table
             .iter()
             .find(|(v, _)| *v == value)
+            // Newer bodies put a category in the high word of some values.
+            .or_else(|| table.iter().find(|(v, _)| *v == value & 0xFFFF))
             .map(|(_, name)| name.to_string())
             .unwrap_or_else(|| format!("0x{value:X}")),
         Kind::Raw => value.to_string(),

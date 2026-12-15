@@ -510,8 +510,9 @@ impl SonyCamera {
             )));
         }
         if !desc.enabled {
-            return Err(Error::Unsupported(format!(
-                "{name} cannot be changed in the camera's current mode"
+            return Err(Error::Unsupported(crate::advice::why_locked(
+                code,
+                crate::advice::Facts(&self.props),
             )));
         }
         match method {
@@ -647,6 +648,28 @@ impl SonyCamera {
     pub fn focus_nudge(&mut self, amount: i8) -> Result<()> {
         self.require_control(code::FOCUS_NEAR_FAR)?;
         self.control(code::FOCUS_NEAR_FAR, dt::INT16, amount.clamp(-7, 7) as i64)
+    }
+
+    /// Drive a power zoom over USB: positive towards tele, negative towards
+    /// wide, zero stops. The lens keeps moving until told to stop. Only
+    /// bodies that list the zoom control have this; the a6100 does not.
+    pub fn zoom(&mut self, direction: i8) -> Result<()> {
+        self.require_control(code::ZOOM_OPERATION)?;
+        let (datatype, limit) = match self.prop(code::ZOOM_OPERATION) {
+            Some(p) => (
+                p.datatype,
+                match p.form {
+                    Form::Range { max, .. } if max >= 1 => max.min(127) as i8,
+                    _ => 1,
+                },
+            ),
+            None => (dt::INT8, 1),
+        };
+        self.control(
+            code::ZOOM_OPERATION,
+            datatype,
+            direction.clamp(-limit, limit) as i64,
+        )
     }
 
     fn still_waiting(&self) -> bool {

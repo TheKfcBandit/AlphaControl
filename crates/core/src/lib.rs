@@ -1,6 +1,8 @@
 //! AlphaControl core: remote control of Sony Alpha cameras in "PC Remote"
 //! mode, without ever requesting live view.
 
+pub mod advice;
+pub mod ble;
 pub mod codec;
 pub mod error;
 pub mod props;
@@ -25,6 +27,8 @@ pub struct CameraEntry {
 
 /// Id of the built-in simulated a6100.
 pub const DEMO_ID: &str = "demo";
+/// Id of the simulated body that also has a power zoom over USB.
+pub const DEMO_ZOOM_ID: &str = "demo-zoom";
 
 /// Cameras currently plugged in.
 ///
@@ -53,8 +57,13 @@ pub fn list() -> Vec<CameraEntry> {
 
 /// Connect to a camera from [`list`], or to the simulator for [`DEMO_ID`].
 pub fn open(id: &str) -> Result<SonyCamera> {
-    if id == DEMO_ID {
-        let (sim, _) = sim::SimCamera::a6100();
+    if id == DEMO_ID || id == DEMO_ZOOM_ID {
+        let (sim, handle) = if id == DEMO_ID {
+            sim::SimCamera::a6100()
+        } else {
+            sim::SimCamera::with_usb_zoom()
+        };
+        sim::register_demo(handle);
         return SonyCamera::connect(Box::new(sim));
     }
     if id.starts_with("usb:") {

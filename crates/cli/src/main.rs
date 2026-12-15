@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use alphacontrol_core::ble::{self, Button, Jog};
 use alphacontrol_core::props::{self, Group, PropertyView};
-use alphacontrol_core::{describe, Error, Result, SonyCamera, DEMO_ID};
+use alphacontrol_core::{advice, describe, Error, Result, SonyCamera, DEMO_ID};
 
 const USAGE: &str = "\
 alphactl - control a Sony Alpha camera in PC Remote mode, without live view
@@ -21,8 +22,15 @@ USAGE: alphactl [--demo] <command>
   rec                  start or stop movie recording
   capture [folder]     take a still (saved to the folder if the camera hands it over)
   focus <n>            nudge manual focus, -7 (near) to 7 (far)
+  zoom <in|out> [ms]   zoom over USB (only bodies that offer it; not the a6100)
   watch                print settings as they change, until Ctrl+C
   dump                 raw camera data for bug reports
+
+  bt scan              Sony cameras advertising over Bluetooth
+  bt <address> <action> [ms]
+                       act as the camera's Bluetooth remote; actions are
+                       zoom-in, zoom-out, focus-near, focus-far (held for ms,
+                       default 500), rec, shoot, c1, afon
 
   --demo               use the built-in simulated a6100 instead of a camera
 
@@ -76,6 +84,7 @@ fn print_status(camera: &SonyCamera) {
         (Group::Exposure, "Exposure"),
         (Group::Color, "Colour"),
         (Group::Focus, "Focus"),
+        (Group::Zoom, "Zoom"),
         (Group::Image, "Stills"),
         (Group::Status, "Status"),
         (Group::Other, "Other"),
@@ -182,6 +191,29 @@ fn run(args: &[String], demo: bool) -> Result<()> {
             })?;
             camera.focus_nudge(n)?;
         }
+        Some("zoom") => {
+            let mut camera = connect(demo)?;
+            let direction = match need(1, "a direction: in or out")? {
+                "in" | "tele" => 1,
+                "out" | "wide" => -1,
+                other => {
+                    return Err(Error::Unsupported(format!(
+                        "\"{other}\" is not a zoom direction; use in or out"
+                    )))
+                }
+            };
+            let hold = millis(arg(2))?;
+            if let Some(problem) = advice::usb_zoom_problem(
+                camera.has_control(props::code::ZOOM_OPERATION),
+                advice::Facts(camera.props()),
+            ) {
+                return Err(Error::Unsupported(problem));
+            }
+            camera.zoom(direction)?;
+            std::thread::sleep(hold);
+            camera.zoom(0)?;
+        }
+        Some("bt") => bluetooth(&args[1..])?,
         Some("watch") => {
             let mut camera = connect(demo)?;
             print_status(&camera);
@@ -233,6 +265,92 @@ fn run(args: &[String], demo: bool) -> Result<()> {
             }
         }
         _ => println!("{USAGE}"),
+    }
+    Ok(())
+}
+
+fn millis(arg: Option<&str>) -> Result<Duration> {
+    let ms: u64 = arg
+        .unwrap_or("500")
+        .parse()
+        .map_err(|_| Error::Unsupported("the hold time is a number of milliseconds".into()))?;
+    Ok(Duration::from_millis(ms.min(10_000)))
+}
+
+fn parse_address(text: &str) -> Result<u64> {
+    let hex: String = text.chars().filter(|c| !matches!(c, ':' | '-')).collect();
+    match u64::from_str_radix(&hex, 16) {
+        Ok(address) if hex.len() == 12 => Ok(address),
+        _ => Err(Error::Unsupported(format!(
+            "\"{text}\" is not a Bluetooth address; `alphactl bt scan` lists them"
+        ))),
+    }
+}
+
+fn bluetooth(args: &[String]) -> Result<()> {
+    let arg = |i: usize| args.get(i).map(String::as_str);
+    let Some(first) = arg(0) else {
+        println!("{USAGE}");
+        return Ok(());
+    };
+    if first == "scan" {
+        let found = ble::scan(6)?;
+        if found.is_empty() {
+            println!(
+                "No Sony camera is advertising. Switch on Bluetooth Function and \
+                 Bluetooth Rmt Ctrl in the camera's Network menu."
+            );
+        }
+        for camera in found {
+            println!(
+                "{}  {}  (remote control {}, pairing screen {})",
+                ble::format_address(camera.address),
+                camera.name,
+                if camera.advert.remote_enabled {
+                    "on"
+                } else {
+                    "off"
+                },
+                if camera.advert.pairing_open {
+                    "open"
+                } else {
+                    "closed"
+                },
+            );
+        }
+        return Ok(());
+    }
+    let address = parse_address(first)?;
+    let action =
+        arg(1).ok_or_else(|| Error::Unsupported(format!("missing an action\n\n{USAGE}")))?;
+    let jog = match action {
+        "zoom-in" => Some(Jog::ZoomTele),
+        "zoom-out" => Some(Jog::ZoomWide),
+        "focus-near" => Some(Jog::FocusNear),
+        "focus-far" => Some(Jog::FocusFar),
+        _ => None,
+    };
+    let button = match action {
+        "rec" => Some(Button::Record),
+        "c1" => Some(Button::C1),
+        "afon" => Some(Button::AfOn),
+        _ => None,
+    };
+    if jog.is_none() && button.is_none() && action != "shoot" {
+        return Err(Error::Unsupported(format!(
+            "\"{action}\" is not a Bluetooth action\n\n{USAGE}"
+        )));
+    }
+    let mut remote = ble::connect(address)?;
+    println!("Connected to {}.", remote.name());
+    if let Some(jog) = jog {
+        remote.start(jog, 0.5)?;
+        std::thread::sleep(millis(arg(2))?);
+        remote.stop(jog)?;
+    } else if let Some(button) = button {
+        remote.click(button)?;
+    } else {
+        remote.shoot()?;
     }
     Ok(())
 }

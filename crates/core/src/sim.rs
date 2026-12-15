@@ -73,6 +73,9 @@ struct State {
     iso_selectable: Vec<i64>,
     /// Largest exposure compensation that can really be selected.
     ev_limit: i64,
+    /// Direction the power zoom is being driven in, on bodies that have one.
+    zooming: i64,
+    model: &'static str,
 }
 
 /// Handle for inspecting and poking the simulated camera from outside while
@@ -180,7 +183,8 @@ fn a6100_props() -> Vec<SimProp> {
             0x8053,
             &[
                 0x8000, 0x8001, 2, 3, 4, 1, 0x8050, 0x8051, 0x8052, 0x8053, 0x8054, 0xFFFF, 0xFFFF,
-                0x8041, 7, 0x8011, 0x8015, 0x8014, 0x8012, 0x8013, 0x8016, 0x8017, 0x8018,
+                0x8059, 0x805A, 0x805B, 0x805C, 0x8041, 7, 0x8011, 0x8015, 0x8014, 0x8012, 0x8013,
+                0x8016, 0x8017, 0x8018,
             ],
         ),
         enumeration(dt::INT16, code::EXPOSURE_COMP, 0, &ev),
@@ -264,7 +268,7 @@ fn a6100_props() -> Vec<SimProp> {
         )),
         read_only(range(
             dt::UINT32,
-            code::ZOOM,
+            code::PREDICTED_FILE_SIZE,
             0xFFFF_FFFF,
             0,
             0xFFFF_FFFF,
@@ -319,8 +323,46 @@ impl SimCamera {
                 )
                 .collect(),
             ev_limit: 2000,
+            zooming: 0,
+            model: "ILCE-6100",
         }));
+        state.lock().unwrap().apply_mode_rules();
         (Self(state.clone()), SimHandle(state))
+    }
+
+    /// The same camera with what bodies from about 2020 on add: a power
+    /// zoom that can be driven over USB.
+    pub fn with_usb_zoom() -> (Self, SimHandle) {
+        let (camera, handle) = Self::a6100();
+        {
+            let mut s = camera.0.lock().unwrap();
+            s.model = "ILCE-6100 (simulated USB zoom)";
+            s.props.extend([
+                read_only(enumeration(dt::UINT8, code::ZOOM_ENABLED, 1, &[0, 1])),
+                read_only(range(dt::UINT32, code::ZOOM_SCALE, 1000, 1000, 4000, 100)),
+                enumeration(dt::UINT8, code::ZOOM_SETTING, 1, &[1, 3, 4]),
+                SimProp {
+                    get_set: 0x81,
+                    ..range(dt::INT8, code::ZOOM_OPERATION, 0, -1, 1, 1)
+                },
+            ]);
+        }
+        (camera, handle)
+    }
+}
+
+/// The simulated camera the app's demo mode is connected to, so the demo
+/// can offer what a real camera has on its body: a mode dial.
+static DEMO: Mutex<Option<SimHandle>> = Mutex::new(None);
+
+pub(crate) fn register_demo(handle: SimHandle) {
+    *DEMO.lock().unwrap() = Some(handle);
+}
+
+/// Turn the demo camera's mode dial. Does nothing without a demo camera.
+pub fn turn_demo_dial(program: i64) {
+    if let Some(handle) = DEMO.lock().unwrap().as_ref() {
+        handle.turn_dial(code::EXPOSURE_PROGRAM, program);
     }
 }
 
@@ -339,9 +381,11 @@ impl SimHandle {
 
     /// Change a value behind the host's back, as turning a dial would.
     pub fn turn_dial(&self, code: u16, value: i64) {
-        if let Some(p) = self.0.lock().unwrap().get_mut(code) {
+        let mut s = self.0.lock().unwrap();
+        if let Some(p) = s.get_mut(code) {
             p.current = value;
         }
+        s.apply_mode_rules();
     }
 
     pub fn stills_taken(&self) -> u32 {
@@ -368,6 +412,74 @@ impl State {
         self.get(code).map(|p| p.current).unwrap_or(0)
     }
 
+    fn enable(&mut self, code: u16, on: bool) {
+        if let Some(p) = self.get_mut(code) {
+            p.is_enabled = on as u8;
+        }
+    }
+
+    /// Grey settings out the way the camera does: by shooting mode and by
+    /// what other settings are on.
+    fn apply_mode_rules(&mut self) {
+        use crate::advice::{classify, Exposure::*};
+        let mode = classify(self.value(code::EXPOSURE_PROGRAM));
+        let pasm = matches!(mode.exposure, Program | Aperture | Shutter | Manual);
+        let movie = mode.is_movie();
+        let iso_auto = self.value(code::ISO) & 0x00FF_FFFF == 0x00FF_FFFF;
+        let manual_focus = self.value(code::FOCUS_MODE) == 1;
+
+        self.enable(
+            code::SHUTTER_SPEED,
+            matches!(mode.exposure, Shutter | Manual),
+        );
+        self.enable(code::F_NUMBER, matches!(mode.exposure, Aperture | Manual));
+        self.enable(code::ISO, pasm);
+        self.enable(
+            code::EXPOSURE_COMP,
+            pasm && (mode.exposure != Manual || iso_auto),
+        );
+        for code in [
+            code::WHITE_BALANCE,
+            code::WB_SHIFT_AB,
+            code::WB_SHIFT_GM,
+            code::PICTURE_EFFECT,
+        ] {
+            self.enable(code, pasm);
+        }
+        self.enable(
+            code::DRO,
+            pasm && self.value(code::PICTURE_EFFECT) == 0x8000,
+        );
+        self.enable(
+            code::COLOR_TEMP,
+            pasm && self.value(code::WHITE_BALANCE) == 0x8012,
+        );
+        self.enable(code::FOCUS_AREA, pasm && !manual_focus);
+        for code in [code::DRIVE_MODE, code::IMAGE_SIZE, code::ASPECT_RATIO] {
+            self.enable(code, !movie);
+        }
+        self.set(code::MF_ADJUST_ENABLED, manual_focus as i64);
+
+        if !pasm {
+            self.set(code::ISO, ISO_AUTO);
+            self.set(code::EXPOSURE_COMP, 0);
+            self.set(code::WHITE_BALANCE, 0x0002);
+        }
+        if self.value(code::WHITE_BALANCE) != 0x8012 {
+            self.set(code::COLOR_TEMP, 0);
+        } else if self.value(code::COLOR_TEMP) == 0 {
+            self.set(code::COLOR_TEMP, 5500);
+        }
+    }
+
+    /// Time passing between two reads of the property list.
+    fn tick(&mut self) {
+        if self.zooming != 0 {
+            let scale = (self.value(code::ZOOM_SCALE) + 100 * self.zooming).clamp(1000, 4000);
+            self.set(code::ZOOM_SCALE, scale);
+        }
+    }
+
     fn device_info(&self) -> Vec<u8> {
         let mut w = Writer::new();
         w.u16(100)
@@ -392,7 +504,7 @@ impl State {
             .u16_array(&[])
             .u16_array(&[0x3801, 0xB301, 0xB101])
             .string("Sony Corporation")
-            .string("ILCE-6100")
+            .string(self.model)
             .string("1.0")
             .string("00000000000000000000000000000000");
         w.buf
@@ -470,14 +582,7 @@ impl State {
             return RC_INVALID_VALUE;
         }
         self.set(code, value);
-        if code == code::WHITE_BALANCE {
-            let manual = value == 0x8012;
-            let k = self
-                .get_mut(code::COLOR_TEMP)
-                .expect("colour temperature exists");
-            k.is_enabled = manual as u8;
-            k.current = if manual { 5500 } else { 0 };
-        }
+        self.apply_mode_rules();
         rc::OK
     }
 
@@ -537,11 +642,24 @@ impl State {
                     return RC_INVALID_VALUE;
                 };
                 self.notch(code, byte as i8 as i64);
+                self.apply_mode_rules();
                 return rc::OK;
             }
             code::FOCUS_NEAR_FAR => {
+                if self.value(code::MF_ADJUST_ENABLED) == 0 {
+                    return RC_ACCESS_DENIED;
+                }
                 return match Reader::new(data).value(dt::INT16) {
                     Ok(Value::Int(v)) if (-7..=7).contains(&v) => rc::OK,
+                    _ => RC_INVALID_VALUE,
+                };
+            }
+            code::ZOOM_OPERATION => {
+                return match Reader::new(data).value(dt::INT8) {
+                    Ok(Value::Int(v)) if (-1..=1).contains(&v) => {
+                        self.zooming = v;
+                        rc::OK
+                    }
                     _ => RC_INVALID_VALUE,
                 };
             }
@@ -627,7 +745,10 @@ impl Transport for SimCamera {
             ptp::op::OPEN_SESSION | ptp::op::CLOSE_SESSION => (rc::OK, Vec::new()),
             op::SDIO_CONNECT => (rc::OK, vec![0; 8]),
             op::SDIO_GET_EXT_DEVICE_INFO => (rc::OK, s.ext_device_info()),
-            op::GET_ALL_PROPS => (rc::OK, s.all_props()),
+            op::GET_ALL_PROPS => {
+                s.tick();
+                (rc::OK, s.all_props())
+            }
             op::SET_VALUE => (s.set_value(param(0) as u16, &data_out), Vec::new()),
             op::CONTROL => (s.control(param(0) as u16, &data_out), Vec::new()),
             ptp::op::GET_OBJECT_INFO | ptp::op::GET_OBJECT => match param(0) {
