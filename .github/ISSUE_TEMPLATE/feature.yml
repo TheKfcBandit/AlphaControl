@@ -1,0 +1,15 @@
+name: Feature request
+description: Something AlphaControl should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What should it do, and what is it for
+    validations:
+      required: true
+  - type: input
+    id: matrix
+    attributes:
+      label: Requirement id, if it is already in docs/REQUIREMENTS.md
+      placeholder: A9

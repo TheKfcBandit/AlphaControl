@@ -1,0 +1,33 @@
+name: Hardware test report
+description: Results of docs/HARDWARE-TESTING.md on a real camera
+labels: [hardware-test]
+body:
+  - type: input
+    id: camera
+    attributes:
+      label: Camera, firmware and lens
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build (download date or commit)
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Results
+      description: The check numbers that passed and failed, with notes
+      value: |
+        1. USB connection:
+        2. Settings over USB:
+        3. Bluetooth:
+        4. Portable behaviour:
+    validations:
+      required: true
+  - type: textarea
+    id: dump
+    attributes:
+      label: Output of `alphactl dump`
+      render: text
