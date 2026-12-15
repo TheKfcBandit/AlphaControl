@@ -3,6 +3,7 @@ name = "alphacontrol-core"
 description = "Sony Alpha PC Remote (PTP) control without live view"
 version.workspace = true
 edition.workspace = true
+repository.workspace = true
 
 [dependencies]
 thiserror = "2"

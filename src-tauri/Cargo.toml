@@ -3,6 +3,7 @@ name = "alphacontrol"
 description = "Control a Sony Alpha camera used as a webcam, without live view"
 version.workspace = true
 edition.workspace = true
+repository.workspace = true
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
