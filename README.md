@@ -1,13 +1,11 @@
 # AlphaControl
 
 A small, portable Windows app for controlling a Sony Alpha camera that is
-being used as a webcam through an HDMI capture device such as a Cam Link 4K.
+being used as a webcam through an HDMI capture device.
 
-Sony's Imaging Edge Remote can do this too, but it always streams live view
-over USB, which makes an a6100 run hot. AlphaControl talks to the camera in
-the same "PC Remote" mode and simply never asks for the live view picture: it
-reads and writes settings, and that is all. Your picture keeps coming from
-HDMI.
+Alternative to Sony's Imaging Edge Desktop, which streams live view
+over USB, causing cameras to overheat. AlphaControl talks to the camera in
+the same "PC Remote" mode.
 
 ![AlphaControl connected to the demo camera](docs/screenshot.png)
 
@@ -16,9 +14,8 @@ HDMI.
 **[Nightly build for Windows](https://nightly.link/TheKfcBandit/AlphaControl/workflows/ci/main/AlphaControl-windows.zip)**
 (the latest successful build of `main`; there are no releases yet).
 
-Unzip it anywhere and run `AlphaControl.exe`. That is the whole install:
+Unzip and run `AlphaControl.exe`.:
 
-- one executable, no installer, no runtime to install, no registry entries
 - settings and presets live in `AlphaControl.json` next to the executable
 - to remove it, delete the folder
 
@@ -52,7 +49,7 @@ Project documents:
 **USB is the main link.** It carries every setting, it is fast and it does
 not drop. AlphaControl uses it for everything it can do.
 
-**Bluetooth is the extended mode.** It makes AlphaControl act as Sony's
+**Bluetooth extended mode.** AlphaControl act as Sony's
 wireless remote commander, which adds the few things the a6100's USB mode
 does not have:
 
@@ -66,8 +63,7 @@ does not have:
 | C1 custom button, AF-ON | no | yes |
 | Battery, recording state, follow changes made on the camera | yes | recording and focus state only |
 
-Bluetooth is optional and off until you switch it on. With both connected,
-the header shows a green USB chip and a blue BT chip, and controls that go
+Bluetooth is optional and off until you switch it on. Controls that go
 over Bluetooth are marked BT.
 
 ### About zoom
@@ -153,7 +149,7 @@ alphactl --demo status       the same against the simulated camera
 
 ## Building
 
-Needs [Rust](https://rustup.rs). Nothing else.
+Install [Rust](https://rustup.rs).
 
 ```
 cargo build --release -p alphacontrol -p alphacontrol-cli
