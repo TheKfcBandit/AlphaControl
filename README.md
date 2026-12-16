@@ -11,12 +11,14 @@ the same "PC Remote" mode.
 
 ## Download
 
-No releases yet. Nightly builds (made by hand from `main`):
+No releases yet. Nightly builds are made by hand from `main`: open the latest
+run of the [Nightly build workflow](https://github.com/TheKfcBandit/AlphaControl/actions/workflows/nightly.yml)
+and take an artifact from the bottom of the page (needs a GitHub login):
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| Portable zip | [download](https://nightly.link/TheKfcBandit/AlphaControl/workflows/nightly/main/AlphaControl-x64-portable.zip) | [download](https://nightly.link/TheKfcBandit/AlphaControl/workflows/nightly/main/AlphaControl-arm64-portable.zip) |
-| Installer (zipped) | [download](https://nightly.link/TheKfcBandit/AlphaControl/workflows/nightly/main/AlphaControl-x64-setup.zip) | [download](https://nightly.link/TheKfcBandit/AlphaControl/workflows/nightly/main/AlphaControl-arm64-setup.zip) |
+| Portable | `AlphaControl-x64-portable` | `AlphaControl-arm64-portable` |
+| Installer | `AlphaControl-x64-setup` | `AlphaControl-arm64-setup` |
 
 **Portable:** unzip and run `AlphaControl.exe`.
 

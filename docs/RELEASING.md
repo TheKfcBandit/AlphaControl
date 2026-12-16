@@ -12,8 +12,8 @@ Nothing here runs on its own. Pushes are only tested.
 
 Actions > **Nightly build** > Run workflow, on `main`.
 
-The README's nightly links go through nightly.link to the artifacts of the
-latest successful run. A nightly build calls itself, for example,
+The artifacts are on the run's page (GitHub login needed to download).
+A nightly build calls itself, for example,
 `0.1.0 (nightly 391ec31)` under Settings > Updates.
 
 ## Release
