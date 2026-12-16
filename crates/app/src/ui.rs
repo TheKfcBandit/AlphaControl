@@ -21,6 +21,7 @@ use eframe::egui::{
 use crate::bt::{BtCommand, BtSnapshot, BtState, BtWorker};
 use crate::store::Store;
 use crate::theme::{self, ACCENT, BLUE, GOOD, RED, WEAK};
+use crate::update::{self, Updater};
 use crate::worker::{Command, Note, Prop, Snapshot, Worker};
 
 struct Toast {
@@ -54,6 +55,7 @@ pub struct App {
     /// sentence is not repeated under every row.
     told: Vec<String>,
     demo: bool,
+    updater: Updater,
 }
 
 const HOLD_REPEAT: Duration = Duration::from_millis(200);
@@ -86,7 +88,13 @@ impl App {
             notes_tx,
             move || ctx.request_repaint(),
         );
+        let ctx = cc.egui_ctx.clone();
+        let updater = Updater::new(move || ctx.request_repaint());
+        if settings.check_updates && !demo {
+            updater.check(true);
+        }
         Self {
+            updater,
             cam,
             bt,
             capture_dir: settings.capture_dir.clone(),
@@ -210,6 +218,7 @@ impl eframe::App for App {
                             })
                             .show(ui, |ui| {
                                 ui.spacing_mut().item_spacing.y = 10.0;
+                                self.update_banner(ui);
                                 if cam.connected {
                                     self.connected(ui, &cam, &bt);
                                 } else if bt.ready() {
@@ -221,6 +230,9 @@ impl eframe::App for App {
                     });
             });
 
+        if self.updater.state() == update::State::Restart {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         self.settings_window(&ctx, &cam, &bt);
         self.show_toasts(&ctx);
     }
@@ -388,6 +400,98 @@ impl App {
                 }
             });
         });
+    }
+
+    /// A line above everything else when a newer release exists.
+    fn update_banner(&mut self, ui: &mut Ui) {
+        let state = self.updater.state();
+        let (text, update) = match &state {
+            update::State::Available(u) => {
+                (format!("AlphaControl {} is available.", u.version), Some(u))
+            }
+            update::State::Installing(u) => (
+                format!("Downloading AlphaControl {}\u{2026}", u.version),
+                None,
+            ),
+            _ => return,
+        };
+        theme::banner(theme::TIP_BG).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(text);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if let Some(update) = update {
+                        if ui.button("Update").clicked() {
+                            self.updater.install(update.clone());
+                        }
+                        ui.hyperlink_to("What's new", &update.page);
+                    } else {
+                        ui.spinner();
+                    }
+                });
+            });
+        });
+    }
+
+    /// The updates block of the settings window.
+    fn update_settings(&mut self, ui: &mut Ui, settings: &crate::store::Settings) {
+        ui.label(weak("UPDATES").small().strong());
+        ui.label(format!(
+            "AlphaControl {} \u{b7} {} \u{b7} {}",
+            update::version_text(),
+            update::mode().label(),
+            update::arch()
+        ));
+        let mut check = settings.check_updates;
+        if ui
+            .checkbox(&mut check, "Look for a new version on start")
+            .on_hover_text("Asks GitHub for the latest release. Nothing is downloaded until you choose Update.")
+            .changed()
+        {
+            self.save_settings(|s| s.check_updates = check);
+        }
+        let state = self.updater.state();
+        ui.horizontal(|ui| {
+            let busy = matches!(
+                state,
+                update::State::Checking | update::State::Installing(_)
+            );
+            if ui
+                .add_enabled(!busy, egui::Button::new("Check now"))
+                .clicked()
+            {
+                self.updater.check(false);
+            }
+            match &state {
+                update::State::Checking => {
+                    ui.label(weak("Checking\u{2026}"));
+                }
+                update::State::UpToDate => {
+                    ui.label(RichText::new("You have the latest release.").color(GOOD));
+                }
+                update::State::Available(u) => {
+                    if ui.button(format!("Update to {}", u.version)).clicked() {
+                        self.updater.install(u.clone());
+                    }
+                }
+                update::State::Installing(u) => {
+                    ui.label(weak(format!("Downloading {}\u{2026}", u.version)));
+                }
+                _ => {}
+            }
+        });
+        if let update::State::Failed(why) = &state {
+            ui.add(egui::Label::new(RichText::new(why).color(RED)).wrap());
+        }
+        let how = match update::mode() {
+            update::Mode::Installed => {
+                "Installed copy: an update downloads the new installer and runs it."
+            }
+            update::Mode::Portable => {
+                "Portable copy: an update replaces the files in this folder and nothing else."
+            }
+        };
+        ui.add(egui::Label::new(weak(how).small()).wrap());
     }
 
     fn notices(&mut self, ui: &mut Ui, cam: &Snapshot) {
@@ -1353,6 +1457,9 @@ impl App {
                         }
 
                         ui.separator();
+                        self.update_settings(ui, &settings);
+
+                        ui.separator();
                         ui.label(weak("TROUBLESHOOTING").small().strong());
                         if ui
                             .button("Copy camera report")
@@ -1367,9 +1474,7 @@ impl App {
                         ui.add(
                             egui::Label::new(
                                 weak(format!(
-                                    "AlphaControl {}. Portable: settings are kept in {} and \
-                                 nowhere else.",
-                                    env!("CARGO_PKG_VERSION"),
+                                    "Settings are kept in {} and nowhere else.",
                                     self.store.path().display()
                                 ))
                                 .small(),

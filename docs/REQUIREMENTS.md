@@ -35,12 +35,13 @@ milestone M2 on the roadmap.
 | ID | Requirement | Status |
 | --- | --- | --- |
 | P1 | Never request USB live view. The HDMI output is the picture; the app only reads and writes settings. | Sim (a test fails if the live view handle is ever requested) |
-| P2 | Portable: one executable, no installer, no registry entries. The only file it writes is `AlphaControl.json` beside the executable (plus photos you ask it to download, in the folder you choose). | Sim |
+| P2 | Portable first: one executable, no registry entries. A portable copy writes only `AlphaControl.json` beside itself (plus photos you ask it to download). An installer is offered as well; the app knows which kind it is. | Sim |
 | P3 | Lightweight: native window, no browser engine, no background service. | Sim |
 | P4 | No driver changes. Works with the camera driver Windows already loads, so Imaging Edge keeps working. | Code |
 | P5 | USB is the primary link (stable, low latency). Bluetooth only adds what USB cannot do, and USB is used whenever both can do the same thing. | Sim |
 | P6 | When a setting is locked by the camera's mode, say why and what to change. Never fail silently. | Sim |
-| P7 | No releases until the hardware checks pass. CI build artifacts only. | In force |
+| P7 | No releases until the hardware checks pass. Nightly builds and releases are both started by hand. | In force |
+| P8 | Windows x64 and ARM64, each as installer and portable zip, plus source. | Code (builds on CI; ARM64 never run) |
 
 ## Exposure
 
@@ -149,7 +150,8 @@ becomes a button in AlphaControl.
 | A9 | Global hotkeys (zoom, record, presets) while another app has focus | no | Planned |
 | A10 | Compact strip / tray mode | no | Planned |
 | A11 | Apply a preset automatically on connect | no | Planned |
-| A12 | Opt-in update check | yes | Planned (with the first release) |
+| A12 | Built-in updater: checks GitHub releases on start (can be switched off), updates only when asked, and updates a portable copy in place and an installed copy through the installer | yes | Sim for the logic, Code for the Windows side (no release exists to update to yet) |
+| A15 | Knows whether it is installed or portable, and keeps its settings accordingly | n/a | Sim |
 | A13 | Several cameras at once | yes | Idea |
 | A14 | Live view window | yes | No (breaks P1) |
 

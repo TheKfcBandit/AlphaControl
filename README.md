@@ -11,20 +11,40 @@ the same "PC Remote" mode.
 
 ## Download
 
-**[Nightly build for Windows](https://nightly.link/TheKfcBandit/AlphaControl/workflows/ci/main/AlphaControl-windows.zip)**
-(the latest successful build of `main`; there are no releases yet).
+No releases yet. Nightly builds (made by hand from `main`):
 
-Unzip and run `AlphaControl.exe`.:
+| | x64 | ARM64 |
+| --- | --- | --- |
+| Portable zip | [download](https://nightly.link/TheKfcBandit/AlphaControl/workflows/nightly/main/AlphaControl-x64-portable.zip) | [download](https://nightly.link/TheKfcBandit/AlphaControl/workflows/nightly/main/AlphaControl-arm64-portable.zip) |
+| Installer (zipped) | [download](https://nightly.link/TheKfcBandit/AlphaControl/workflows/nightly/main/AlphaControl-x64-setup.zip) | [download](https://nightly.link/TheKfcBandit/AlphaControl/workflows/nightly/main/AlphaControl-arm64-setup.zip) |
+
+**Portable:** unzip and run `AlphaControl.exe`.
 
 - settings and presets live in `AlphaControl.json` next to the executable
 - to remove it, delete the folder
 
-If the folder is read-only, the settings file goes to
-`%APPDATA%\AlphaControl` instead. The only other trace is the Bluetooth
-pairing Windows keeps, if you use Bluetooth; Settings > Forget removes it.
+**Installer:** installs for the current user, no administrator rights.
 
-Windows may show a SmartScreen warning on first start because the build is
+- settings and presets live in `%APPDATA%\AlphaControl`
+- the uninstaller offers to remove them
+
+The app knows which kind it is (Settings > Updates). The only other trace
+is the Bluetooth pairing Windows keeps, if you use Bluetooth; Settings >
+Forget removes it.
+
+Windows may show a SmartScreen warning on first start because the builds are
 not signed.
+
+### Updates
+
+On start, AlphaControl asks GitHub whether a newer release exists (can be
+switched off). Nothing is downloaded until you choose **Update**:
+
+- a portable copy replaces its own files in place
+- an installed copy downloads and runs the new installer
+
+Downloads must come from this repository's releases and match the release's
+`SHA256SUMS.txt`. Nightly builds update to the next release.
 
 ## Status
 
@@ -43,6 +63,7 @@ Project documents:
 - [Roadmap](docs/ROADMAP.md)
 - [Research notes](docs/RESEARCH.md): the protocols, and why zoom needs
   Bluetooth on an a6100
+- [Releasing](docs/RELEASING.md): how nightly builds and releases are made
 
 ## Two links: USB first, Bluetooth for the rest
 
@@ -131,7 +152,7 @@ does not go to sleep.
 
 ## Command line
 
-`alphactl.exe` is in the same zip. It does the same things from a terminal,
+`alphactl.exe` comes with both the zip and the installer. It does the same things from a terminal,
 which makes it usable from scripts and a Stream Deck, and it is the quickest
 way to find out what a camera says:
 
@@ -166,9 +187,11 @@ been a focus.
 | `crates/app` | The window (`AlphaControl.exe`) |
 | `crates/cli` | `alphactl` |
 | `docs` | Requirements, roadmap, research, hardware checklist |
+| `installer` | The Inno Setup script |
 
-Every push to `main` is built and tested by CI, which is where the nightly
-download comes from.
+Every push is tested by CI. Downloads are built by the nightly and release
+workflows, which are started by hand; see
+[docs/RELEASING.md](docs/RELEASING.md).
 
 ## Reporting a problem
 

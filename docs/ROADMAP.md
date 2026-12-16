@@ -28,7 +28,7 @@ Milestones in order. Requirement ids (P1, Z1, ...) refer to
 - Lock reasons and mode advice (P6)
 - Bluetooth remote link: zoom, focus hold, AF-ON, C1, record, shutter (P5)
 - Pairing from inside the app
-- Nightly build artifact, linked from the README (P7)
+- Nightly builds, linked from the README (P7)
 
 ## M2: verified on a real a6100 (next)
 
@@ -69,18 +69,21 @@ Open questions this milestone answers:
 
 ## M5: first release
 
-Nothing is released before M2 passes. When it does:
+Nothing is released before M2 passes. The machinery is in place
+([RELEASING.md](RELEASING.md)):
+
+- Done: release workflow, started by hand, that builds installers and
+  portable zips for x64 and ARM64, writes checksums, tags and creates the
+  GitHub release
+- Done: nightly workflow, started by hand
+- Done: built-in updater for installed and portable copies (A12, A15)
+
+Still to decide or do before the first release:
 
 - Choose a licence (none is set yet; this is the owner's decision)
-- Version numbers follow semantic versioning, starting at 0.1.0, one git tag
-  per release
+- Try the installer, the uninstaller and one real update of each kind on
+  Windows, on x64 and ARM64 (section 5 of the hardware checklist)
 - `CHANGELOG.md`, written for users
-- Release checklist: CI green, hardware checklist passed on the tagged
-  commit, portable zip attached to a GitHub release, checksums published
-- The portable zip stays the main download. An installer is optional and
-  would only ever copy the same single file
-- Opt-in update check (A12): asks GitHub for the latest release, never
-  downloads or replaces anything by itself
 - Decide about code signing. Unsigned builds trigger a Windows SmartScreen
   warning on first start
 
@@ -88,7 +91,8 @@ Nothing is released before M2 passes. When it does:
 
 - This file and the requirements matrix are the plan. Update the Status
   column in the same commit that changes the feature.
-- Work happens directly on `main`. Every push builds the portable app.
+- Work happens directly on `main`. Every push is tested; builds to download
+  are started by hand.
 - Bugs and hardware reports come in through the issue forms in
   `.github/ISSUE_TEMPLATE`. A bug report asks for `alphactl dump`, which is
   what is needed to reproduce a camera's behaviour in the simulator.

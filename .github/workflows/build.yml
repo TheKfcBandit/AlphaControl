@@ -1,0 +1,66 @@
+# Builds the Windows downloads for x64 and ARM64: the portable folder and the
+# installer. Called by the nightly and release workflows; it publishes
+# nothing by itself.
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version for file names and the installer, e.g. 0.2.0
+        required: true
+        type: string
+      build:
+        description: What the app says about itself, "release" or "nightly <commit>"
+        required: true
+        type: string
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.arch }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            target: aarch64-pc-windows-msvc
+    env:
+      ALPHACONTROL_BUILD: ${{ inputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build the executables
+        run: cargo build --release --target ${{ matrix.target }} -p alphacontrol -p alphacontrol-cli
+      - name: Collect the portable folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force portable | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/AlphaControl.exe, target/${{ matrix.target }}/release/alphactl.exe portable/
+          Get-ChildItem portable | Format-Table Name, @{ n = 'Size (KB)'; e = { [math]::Round($_.Length / 1KB) } }
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          & $iscc "/DAppVersion=${{ inputs.version }}" "/DArch=${{ matrix.arch }}" "/DSourceDir=..\portable" installer\AlphaControl.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem installer/output
+      # Uploaded unzipped-in-a-zip: the artifact itself is the portable zip.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlphaControl-${{ matrix.arch }}-portable
+          if-no-files-found: error
+          path: portable/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlphaControl-${{ matrix.arch }}-setup
+          if-no-files-found: error
+          path: installer/output/*.exe

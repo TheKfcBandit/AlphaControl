@@ -1,0 +1,90 @@
+# Makes a release. Started by hand (Actions > Release > Run workflow) from
+# the commit to release. It builds the installers and portable zips for x64
+# and ARM64, writes SHA256SUMS.txt, tags the commit v<version> and creates
+# the GitHub release with those files. GitHub adds the source archives.
+#
+# The built-in updater looks at the latest published release, so a draft
+# reaches nobody until it is published.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, e.g. 0.2.0. Must match the version in Cargo.toml.
+        required: true
+        type: string
+      draft:
+        description: Create the release as a draft to look over before publishing
+        type: boolean
+        default: true
+
+jobs:
+  check:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::\"$VERSION\" is not a version like 0.2.0"; exit 1
+          fi
+          in_cargo=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          if [ "$in_cargo" != "$VERSION" ]; then
+            echo "::error::Cargo.toml says $in_cargo. Change it to $VERSION first, so the app knows its own version."; exit 1
+          fi
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::Release v$VERSION already exists."; exit 1
+          fi
+
+  test:
+    name: Test
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ inputs.version }}
+      build: release
+
+  publish:
+    name: Create the release
+    needs: [test, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Name the files and write the checksums
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          mkdir release
+          for arch in x64 arm64; do
+            (cd "artifacts/AlphaControl-$arch-portable" && zip -9 -q "$GITHUB_WORKSPACE/release/AlphaControl-$VERSION-windows-$arch-portable.zip" AlphaControl.exe alphactl.exe)
+            cp "artifacts/AlphaControl-$arch-setup/AlphaControl-$VERSION-windows-$arch-setup.exe" release/
+          done
+          (cd release && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - name: Create the release
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "AlphaControl $VERSION" \
+            --generate-notes \
+            ${{ inputs.draft && '--draft' || '' }}

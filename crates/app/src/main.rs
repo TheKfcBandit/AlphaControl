@@ -8,6 +8,7 @@ mod bt;
 mod store;
 mod theme;
 mod ui;
+mod update;
 mod worker;
 
 use eframe::egui;
@@ -29,6 +30,9 @@ fn main() -> eframe::Result {
     };
     alphacontrol_core::log_to_stderr(level);
 
+    if let Some(dir) = update::exe_dir() {
+        update::clean_up(&dir);
+    }
     let store = store::Store::open(store::default_path());
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("AlphaControl")

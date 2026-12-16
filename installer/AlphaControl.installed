@@ -1,0 +1,4 @@
+This copy of AlphaControl was put here by the installer.
+The app reads this file to tell an installed copy from a portable one:
+an installed copy keeps its settings in %APPDATA%\AlphaControl and updates
+itself with the installer. Do not copy this file into a portable folder.

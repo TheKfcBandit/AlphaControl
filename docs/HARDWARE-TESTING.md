@@ -20,7 +20,7 @@ the serial number.
 - Camera: ILCE-6100, HDMI to the Cam Link 4K as usual
 - MENU > Setup > USB Connection > **PC Remote**
 - USB cable to the PC, Imaging Edge Remote closed
-- Download the nightly build, unzip it anywhere, run `AlphaControl.exe`
+- Download the portable nightly build, unzip it anywhere, run `AlphaControl.exe`
 
 ## 1. USB connection
 
@@ -82,3 +82,18 @@ On the camera: MENU > Network > Bluetooth Settings > Bluetooth Function
 | 4.2 | Move the folder somewhere else and start again | Settings and presets come along |
 | 4.3 | Delete the folder | Nothing of the app is left, apart from the Bluetooth pairing in Windows (Settings > Forget removes it) |
 | 4.4 | Task Manager while idle | Note memory and CPU |
+
+## 5. Installer and updates
+
+These need no camera.
+
+| # | Check | Expected |
+| --- | --- | --- |
+| 5.1 | Run the setup exe | Installs without an administrator prompt; Start menu entry; app starts |
+| 5.2 | Settings > Updates in the installed copy | Says "Installed"; settings path is under `%APPDATA%\AlphaControl` |
+| 5.3 | Settings > Updates in the portable copy | Says "Portable"; settings path is beside the exe |
+| 5.4 | Check now, before any release exists | "You have the latest release." |
+| 5.5 | Uninstall from Windows Settings | Asks about removing settings; nothing is left in the install folder |
+| 5.6 | On an ARM64 PC: the arm64 installer and portable zip | Both start; Updates says arm64 |
+| 5.7 | Once two releases exist: update an older portable copy | Files replaced in place, app restarts on the new version, settings kept |
+| 5.8 | Once two releases exist: update an older installed copy | Installer runs with a progress window, app restarts on the new version |

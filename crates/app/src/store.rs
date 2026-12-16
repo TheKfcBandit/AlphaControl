@@ -1,15 +1,16 @@
 //! Settings and presets, kept in one JSON file next to the program.
 //!
-//! AlphaControl is portable: it writes this one file and nothing else. No
-//! registry keys, no folders elsewhere. Deleting the exe and the file
-//! removes it completely. Only when the program's own folder cannot be
-//! written (say it was put under Program Files) does the file go to the
-//! user's config folder instead.
+//! A portable copy writes this one file and nothing else: no registry keys,
+//! no folders elsewhere. Deleting the exe and the file removes it
+//! completely. An installed copy keeps the file in the user's settings
+//! folder instead; see [`path_for`].
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+use crate::update::Mode;
 
 pub const FILE_NAME: &str = "AlphaControl.json";
 
@@ -34,6 +35,8 @@ pub struct Settings {
     pub zoom_speed: f32,
     /// Tips the user has closed for good.
     pub dismissed: Vec<String>,
+    /// Ask GitHub on start whether a newer release exists.
+    pub check_updates: bool,
 }
 
 impl Default for Settings {
@@ -48,6 +51,7 @@ impl Default for Settings {
             bluetooth_name: String::new(),
             zoom_speed: 0.35,
             dismissed: Vec::new(),
+            check_updates: true,
         }
     }
 }
@@ -131,25 +135,36 @@ fn can_write_in(dir: &Path) -> bool {
     ok
 }
 
-/// Where the settings file lives: next to the program when possible.
-pub fn default_path() -> PathBuf {
-    if let Some(path) = std::env::var_os("ALPHACONTROL_CONFIG") {
-        return PathBuf::from(path);
-    }
-    let beside_exe = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(Path::to_path_buf));
-    if let Some(dir) = beside_exe {
-        if dir.join(FILE_NAME).exists() || can_write_in(&dir) {
-            return dir.join(FILE_NAME);
-        }
-    }
+fn user_config_dir() -> PathBuf {
     let config = std::env::var_os("APPDATA")
         .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
         .unwrap_or_default();
-    config.join("AlphaControl").join(FILE_NAME)
+    config.join("AlphaControl")
+}
+
+/// Where the settings file lives for a copy running from `exe_dir`.
+///
+/// A portable copy keeps it next to the program, so the folder can be moved
+/// or deleted as one thing. An installed copy keeps it in the user's
+/// settings folder, where it survives updates and the uninstaller can find
+/// it. A portable copy in a folder it cannot write to falls back to the
+/// same place.
+pub fn path_for(exe_dir: Option<&Path>, mode: Mode) -> PathBuf {
+    if let (Some(dir), Mode::Portable) = (exe_dir, mode) {
+        if dir.join(FILE_NAME).exists() || can_write_in(dir) {
+            return dir.join(FILE_NAME);
+        }
+    }
+    user_config_dir().join(FILE_NAME)
+}
+
+pub fn default_path() -> PathBuf {
+    if let Some(path) = std::env::var_os("ALPHACONTROL_CONFIG") {
+        return PathBuf::from(path);
+    }
+    path_for(crate::update::exe_dir().as_deref(), crate::update::mode())
 }
 
 impl Store {

@@ -1,3 +1,6 @@
+# Checks every push and pull request. It builds nothing to download: the
+# downloads come from the nightly and release workflows, which are started
+# by hand.
 name: CI
 
 on:
@@ -9,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  linux:
     name: Test (Linux)
     runs-on: ubuntu-24.04
     steps:
@@ -23,28 +26,16 @@ jobs:
       - run: cargo test --workspace
 
   windows:
-    name: Portable build (Windows)
+    name: Test (Windows)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+          targets: aarch64-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      - name: Build the portable executables
-        run: cargo build --release -p alphacontrol -p alphacontrol-cli
-      - name: Collect the portable folder
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force portable | Out-Null
-          Copy-Item target/release/AlphaControl.exe, target/release/alphactl.exe portable/
-          Get-ChildItem portable | Format-Table Name, @{ n = 'Size (KB)'; e = { [math]::Round($_.Length / 1KB) } }
-      # This is the nightly build the README links to. It is a build artifact,
-      # not a release.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: AlphaControl-windows
-          if-no-files-found: error
-          path: portable/
+      - name: Check that it compiles for ARM64
+        run: cargo check --workspace --target aarch64-pc-windows-msvc

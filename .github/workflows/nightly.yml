@@ -1,0 +1,29 @@
+# The nightly build. Started by hand (Actions > Nightly build > Run
+# workflow); it does not run on its own. The README's nightly links point at
+# the artifacts of the latest successful run. Nothing is released.
+name: Nightly build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  version:
+    name: Read the version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      commit: ${{ steps.read.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}-nightly
+      build: nightly ${{ needs.version.outputs.commit }}
