@@ -102,6 +102,14 @@ fn friendly_name(manager: &IPortableDeviceManager, id: PCWSTR) -> Option<String>
 
 /// Sony devices Windows currently exposes as portable devices.
 pub fn list() -> Result<Vec<WpdCamera>> {
+    Ok(list_all()?
+        .into_iter()
+        .filter(|d| d.id.to_lowercase().contains(SONY_DEVICE_PATH_MARKER))
+        .collect())
+}
+
+/// Every portable device Windows knows, Sony or not. For diagnosis.
+pub fn list_all() -> Result<Vec<WpdCamera>> {
     ensure_com()?;
     let manager: IPortableDeviceManager = create(&PortableDeviceManager)?;
     unsafe {
@@ -125,13 +133,10 @@ pub fn list() -> Result<Vec<WpdCamera>> {
                 continue;
             }
             let path = id.to_string().unwrap_or_default();
-            if path.to_lowercase().contains(SONY_DEVICE_PATH_MARKER) {
-                cameras.push(WpdCamera {
-                    name: friendly_name(&manager, PCWSTR(id.0))
-                        .unwrap_or_else(|| "Sony camera".into()),
-                    id: format!("{ID_PREFIX}{path}"),
-                });
-            }
+            cameras.push(WpdCamera {
+                name: friendly_name(&manager, PCWSTR(id.0)).unwrap_or_else(|| "Sony camera".into()),
+                id: format!("{ID_PREFIX}{path}"),
+            });
             CoTaskMemFree(Some(id.0 as *const _));
         }
         Ok(cameras)

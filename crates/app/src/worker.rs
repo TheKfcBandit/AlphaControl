@@ -422,9 +422,10 @@ impl State {
                 let report = match self.camera.as_mut() {
                     Some(camera) => report(camera),
                     None => format!(
-                        "AlphaControl {}\nNo camera connected over USB.\nLast error: {}\n",
+                        "AlphaControl {}\nNo camera connected over USB.\nLast error: {}\n\n{}",
                         env!("CARGO_PKG_VERSION"),
-                        self.error.as_deref().unwrap_or("none")
+                        self.error.as_deref().unwrap_or("none"),
+                        alphacontrol_core::diagnose()
                     ),
                 };
                 self.note(Note::Report(report));

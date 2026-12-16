@@ -62,6 +62,43 @@ pub fn list() -> Result<Vec<UsbCamera>> {
         .collect())
 }
 
+/// What the operating system says about every Sony USB device, whether or
+/// not it looks like a camera we can use. For diagnosis.
+pub fn describe_sony_devices() -> Result<Vec<String>> {
+    let devices = nusb::list_devices()
+        .wait()
+        .map_err(|e| transport_error("could not list USB devices", e))?;
+    Ok(devices
+        .filter(|d| d.vendor_id() == SONY_VENDOR_ID)
+        .map(|d| {
+            let interfaces: Vec<String> = d
+                .interfaces()
+                .map(|i| {
+                    format!(
+                        "{:02x}/{:02x}/{:02x}",
+                        i.class(),
+                        i.subclass(),
+                        i.protocol()
+                    )
+                })
+                .collect();
+            #[cfg(windows)]
+            let driver = d.driver().unwrap_or("none").to_string();
+            #[cfg(not(windows))]
+            let driver = "n/a".to_string();
+            format!(
+                "{:04x}:{:04x} \"{}\" class {:02x}, interfaces [{}], driver {}",
+                d.vendor_id(),
+                d.product_id(),
+                d.product_string().unwrap_or("?"),
+                d.class(),
+                interfaces.join(", "),
+                driver
+            )
+        })
+        .collect())
+}
+
 pub struct UsbTransport {
     ep_in: Endpoint<Bulk, In>,
     ep_out: Endpoint<Bulk, Out>,

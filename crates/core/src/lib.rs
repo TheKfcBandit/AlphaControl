@@ -55,6 +55,68 @@ pub fn list() -> Vec<CameraEntry> {
     found
 }
 
+/// A plain-text account of what the computer sees, for when no camera is
+/// found. Contains device names and USB ids, no serial numbers.
+pub fn diagnose() -> String {
+    let mut out = String::new();
+    let mut sony_usb = 0;
+    out.push_str("Sony USB devices:\n");
+    match usb::describe_sony_devices() {
+        Ok(devices) => {
+            sony_usb = devices.len();
+            for d in &devices {
+                out.push_str(&format!("  {d}\n"));
+            }
+            if devices.is_empty() {
+                out.push_str("  none\n");
+            }
+        }
+        Err(e) => out.push_str(&format!("  could not list: {e}\n")),
+    }
+    #[allow(unused_mut)]
+    let mut sony_wpd = 0;
+    #[cfg(windows)]
+    {
+        out.push_str("Windows portable devices:\n");
+        match wpd::list_all() {
+            Ok(devices) => {
+                for d in &devices {
+                    let path = d.id.to_lowercase();
+                    let ids = path
+                        .find("vid_")
+                        .map(|i| path[i..].chars().take(17).collect::<String>())
+                        .unwrap_or_else(|| "not USB".into());
+                    if path.contains("vid_054c") {
+                        sony_wpd += 1;
+                    }
+                    out.push_str(&format!("  \"{}\" ({ids})\n", d.name));
+                }
+                if devices.is_empty() {
+                    out.push_str("  none\n");
+                }
+            }
+            Err(e) => out.push_str(&format!("  could not list: {e}\n")),
+        }
+    }
+    out.push_str("\nWhat this means: ");
+    out.push_str(if sony_usb == 0 && sony_wpd == 0 {
+        "the computer does not see a Sony device on USB at all. Check that the cable \
+         carries data (many USB cables only charge), that MENU > Network > Ctrl w/ \
+         Smartphone is Off, and switch the camera off and on after changing USB \
+         Connection to PC Remote. The camera's screen shows a USB or PC Remote icon \
+         when a computer is talking to it."
+    } else if cfg!(windows) && sony_wpd == 0 {
+        "the camera is on USB, but Windows has not attached its camera (MTP) driver, \
+         so AlphaControl cannot reach it. The driver name above says what is attached \
+         instead. Please send this output."
+    } else {
+        "a Sony device is visible. If AlphaControl still does not connect, close \
+         Imaging Edge Remote and send this output with `alphactl dump`."
+    });
+    out.push('\n');
+    out
+}
+
 /// Connect to a camera from [`list`], or to the simulator for [`DEMO_ID`].
 pub fn open(id: &str) -> Result<SonyCamera> {
     if id == DEMO_ID || id == DEMO_ZOOM_ID {

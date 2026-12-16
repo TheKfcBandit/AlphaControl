@@ -15,6 +15,7 @@ alphactl - control a Sony Alpha camera in PC Remote mode, without live view
 USAGE: alphactl [--demo] <command>
 
   list                 cameras that are plugged in
+  doctor               what the computer sees on USB, for when no camera is found
   status               every setting and its current value
   get <setting>        one setting with the values it accepts
   set <setting> <val>  change a setting, e.g. `set iso 800`, `set shutter 1/60`
@@ -114,12 +115,13 @@ fn run(args: &[String], demo: bool) -> Result<()> {
         Some("list") => {
             let cameras = alphacontrol_core::list();
             if cameras.is_empty() {
-                println!("No Sony camera found.");
+                println!("No Sony camera found.\n\n{}", alphacontrol_core::diagnose());
             }
             for c in cameras {
                 println!("{}\n    {}", c.name, c.id);
             }
         }
+        Some("doctor") => print!("{}", alphacontrol_core::diagnose()),
         Some("status") => print_status(&connect(demo)?),
         Some("get") => {
             let camera = connect(demo)?;
