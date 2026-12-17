@@ -8,8 +8,3 @@ body:
       label: What should it do, and what is it for
     validations:
       required: true
-  - type: input
-    id: matrix
-    attributes:
-      label: Requirement id, if it is already in docs/REQUIREMENTS.md
-      placeholder: A9

@@ -1,6 +1,6 @@
 # The nightly build. Started by hand (Actions > Nightly build > Run
-# workflow); it does not run on its own. The README's nightly links point at
-# the artifacts of the latest successful run. Nothing is released.
+# workflow); it does not run on its own. The downloads are the artifacts of
+# the run. Nothing is released.
 name: Nightly build
 
 on:

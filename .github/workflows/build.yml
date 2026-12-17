@@ -1,6 +1,6 @@
-# Builds the Windows downloads for x64 and ARM64: the portable folder and the
-# installer. Called by the nightly and release workflows; it publishes
-# nothing by itself.
+# Builds the downloads: Windows (portable folder and installer), Linux and
+# macOS, each for x64 and ARM64. Called by the nightly and release
+# workflows; it publishes nothing by itself.
 name: Build
 
 on:
@@ -56,11 +56,107 @@ jobs:
       # Uploaded unzipped-in-a-zip: the artifact itself is the portable zip.
       - uses: actions/upload-artifact@v4
         with:
-          name: AlphaControl-${{ matrix.arch }}-portable
+          name: AlphaControl-windows-${{ matrix.arch }}-portable
           if-no-files-found: error
           path: portable/
       - uses: actions/upload-artifact@v4
         with:
-          name: AlphaControl-${{ matrix.arch }}-setup
+          name: AlphaControl-windows-${{ matrix.arch }}-setup
           if-no-files-found: error
           path: installer/output/*.exe
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+    env:
+      ALPHACONTROL_BUILD: ${{ inputs.build }}
+      NAME: AlphaControl-${{ inputs.version }}-linux-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-${{ matrix.arch }}
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libssl-dev pkg-config
+      - name: Build the executables
+        run: cargo build --release -p alphacontrol -p alphacontrol-cli
+      # Packed as tar.gz so the files keep their executable bit.
+      - name: Pack
+        run: |
+          mkdir "$NAME"
+          cp target/release/AlphaControl target/release/alphactl packaging/linux/70-alphacontrol.rules "$NAME/"
+          tar -czf "$NAME.tar.gz" "$NAME"
+          ls -l "$NAME" "$NAME.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlphaControl-linux-${{ matrix.arch }}
+          if-no-files-found: error
+          path: ${{ env.NAME }}.tar.gz
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64-apple-darwin
+          - arch: x64
+            target: x86_64-apple-darwin
+    env:
+      ALPHACONTROL_BUILD: ${{ inputs.build }}
+      VERSION: ${{ inputs.version }}
+      NAME: AlphaControl-${{ inputs.version }}-macos-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build the executables
+        run: cargo build --release --target ${{ matrix.target }} -p alphacontrol -p alphacontrol-cli
+      - name: Make the application bundle
+        run: |
+          app="$NAME/AlphaControl.app/Contents"
+          mkdir -p "$app/MacOS"
+          cp target/${{ matrix.target }}/release/AlphaControl "$app/MacOS/"
+          cp target/${{ matrix.target }}/release/alphactl "$NAME/"
+          cat > "$app/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>AlphaControl</string>
+            <key>CFBundleDisplayName</key><string>AlphaControl</string>
+            <key>CFBundleIdentifier</key><string>io.github.thekfcbandit.alphacontrol</string>
+            <key>CFBundleExecutable</key><string>AlphaControl</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>${VERSION%%-*}</string>
+            <key>CFBundleVersion</key><string>${VERSION%%-*}</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          plutil -lint "$app/Info.plist"
+          # Ad-hoc signature: required on Apple silicon, and not a developer identity.
+          codesign --force --deep --sign - "$NAME/AlphaControl.app"
+          tar -czf "$NAME.tar.gz" "$NAME"
+          ls -l "$NAME.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlphaControl-macos-${{ matrix.arch }}
+          if-no-files-found: error
+          path: ${{ env.NAME }}.tar.gz

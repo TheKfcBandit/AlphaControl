@@ -109,7 +109,22 @@ pub fn is_newer(latest: &str, current: &str, current_is_nightly: bool) -> bool {
     }
 }
 
-/// The release file this copy updates from.
+/// Whether this build can replace itself. Elsewhere the update banner links
+/// to the release page instead.
+pub const SELF_UPDATE: bool = cfg!(windows);
+
+/// "Windows", "Linux" or "macOS".
+pub fn os_label() -> &'static str {
+    if cfg!(windows) {
+        "Windows"
+    } else if cfg!(target_os = "macos") {
+        "macOS"
+    } else {
+        "Linux"
+    }
+}
+
+/// The Windows release file this copy updates from.
 pub fn asset_name(version: &str, mode: Mode, arch: &str) -> String {
     let version = version.trim_start_matches('v');
     match mode {
@@ -162,7 +177,7 @@ pub fn read_release(
     arch: &str,
 ) -> Result<Option<Available>, String> {
     let release: ReleaseJson = serde_json::from_str(json)
-        .map_err(|e| format!("GitHub's answer could not be read: {e}"))?;
+        .map_err(|e| format!("Update check failed: invalid response ({e})"))?;
     if release.draft || release.prerelease || !is_newer(&release.tag_name, current, nightly) {
         return Ok(None);
     }
@@ -242,7 +257,7 @@ pub fn check() -> Result<Option<Available>, String> {
         Ok(json) => json,
         // No release has been published yet.
         Err(e) if e == "not found" => return Ok(None),
-        Err(e) => return Err(format!("Could not reach GitHub to look for updates: {e}")),
+        Err(e) => return Err(format!("Update check failed: {e}")),
     };
     read_release(
         &String::from_utf8_lossy(&json),
@@ -257,16 +272,16 @@ pub fn check() -> Result<Option<Available>, String> {
 fn download(update: &Available) -> Result<Vec<u8>, String> {
     let (Some(url), Some(sums_url)) = (&update.download, &update.checksums) else {
         return Err(format!(
-            "Release {} has no {} for this computer. Get it from the release page instead.",
+            "Release {} does not include {}. Download it from the release page.",
             update.version, update.file_name
         ));
     };
     let sums = get(sums_url, 1 << 20).map_err(|e| format!("Download failed: {e}"))?;
     let expected = expected_hash(&String::from_utf8_lossy(&sums), &update.file_name)
-        .ok_or("The release's checksum list does not mention the download.")?;
+        .ok_or("The release checksum list does not include the download.")?;
     let data = get(url, 200 << 20).map_err(|e| format!("Download failed: {e}"))?;
     if sha256_hex(&data) != expected {
-        return Err("The download does not match its checksum, so it was not used.".into());
+        return Err("Checksum mismatch. The download was discarded.".into());
     }
     Ok(data)
 }
@@ -321,7 +336,13 @@ pub fn apply_portable(zip_bytes: &[u8], dir: &Path) -> Result<(), String> {
 /// Download and apply. On success the new version has been started (or the
 /// installer is running) and this process should exit.
 pub fn install(update: &Available) -> Result<(), String> {
-    let dir = exe_dir().ok_or("Cannot tell where AlphaControl is running from.")?;
+    if !SELF_UPDATE {
+        return Err(format!(
+            "Automatic updates are available on Windows only. Download from {}",
+            update.page
+        ));
+    }
+    let dir = exe_dir().ok_or("Cannot determine the application folder.")?;
     let data = download(update)?;
     match mode_of(&dir) {
         Mode::Portable => {

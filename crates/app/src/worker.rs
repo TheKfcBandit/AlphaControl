@@ -179,7 +179,7 @@ struct State {
 const RETRY_EVERY: Duration = Duration::from_secs(2);
 /// How long a zoom keeps running after the last "still held" message.
 const ZOOM_HOLD: Duration = Duration::from_millis(700);
-const NOT_CONNECTED: &str = "No camera is connected over USB.";
+const NOT_CONNECTED: &str = "No camera connected over USB.";
 
 /// Buttons the window may press, when the camera has them.
 pub const BUTTONS: &[u16] = &[
@@ -374,7 +374,7 @@ impl State {
                 });
                 if let Some(saved) = self.tell(result) {
                     self.note(Note::Info(match saved.as_slice() {
-                        [] => "Photo taken (saved on the camera's card).".into(),
+                        [] => "Photo saved to the memory card.".into(),
                         [one] => format!("Photo saved to {}", one.display()),
                         many => format!("{} photos saved to {}", many.len(), dir.display()),
                     }));
@@ -668,7 +668,10 @@ mod tests {
         assert_eq!(snapshot.prop(code::ISO).unwrap().locked, None);
         // The a6100 cannot zoom over USB, and says so.
         assert!(!snapshot.usb_zoom());
-        assert!(snapshot.zoom_problem.unwrap().contains("no zoom command"));
+        assert!(snapshot
+            .zoom_problem
+            .unwrap()
+            .contains("no USB zoom command"));
     }
 
     fn wait_for(worker: &Worker, done: impl Fn(&Snapshot) -> bool) -> Snapshot {

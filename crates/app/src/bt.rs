@@ -122,7 +122,7 @@ struct State {
 
 const RETRY_EVERY: Duration = Duration::from_secs(10);
 const JOG_HOLD: Duration = Duration::from_millis(700);
-const NOT_READY: &str = "The camera is not connected over Bluetooth.";
+const NOT_READY: &str = "No camera connected over Bluetooth.";
 
 impl State {
     fn run(&mut self, rx: mpsc::Receiver<BtCommand>) {
@@ -156,7 +156,7 @@ impl State {
             if self.last_alive_check.elapsed() >= Duration::from_secs(2) {
                 self.last_alive_check = Instant::now();
                 if !remote.is_alive() {
-                    self.drop_link("The camera went out of reach.");
+                    self.drop_link("Bluetooth connection lost.");
                 }
             }
         } else if self.enabled
@@ -179,7 +179,7 @@ impl State {
     fn connect(&mut self) -> Result<(), String> {
         let Some(address) = self.address else {
             self.view.state = BtState::NoCamera;
-            return Err("No camera has been paired yet.".into());
+            return Err("No camera paired.".into());
         };
         self.remote = None;
         self.view.state = BtState::Connecting;

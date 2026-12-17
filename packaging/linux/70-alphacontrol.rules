@@ -1,0 +1,4 @@
+# Lets the logged-in user reach Sony cameras over USB without root.
+# Install: sudo cp 70-alphacontrol.rules /etc/udev/rules.d/
+#          sudo udevadm control --reload && sudo udevadm trigger
+SUBSYSTEM=="usb", ATTR{idVendor}=="054c", TAG+="uaccess"

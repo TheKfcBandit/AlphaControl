@@ -136,6 +136,11 @@ fn can_write_in(dir: &Path) -> bool {
 }
 
 fn user_config_dir() -> PathBuf {
+    if cfg!(target_os = "macos") {
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home).join("Library/Application Support/AlphaControl");
+        }
+    }
     let config = std::env::var_os("APPDATA")
         .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
         .map(PathBuf::from)
@@ -163,6 +168,10 @@ pub fn path_for(exe_dir: Option<&Path>, mode: Mode) -> PathBuf {
 pub fn default_path() -> PathBuf {
     if let Some(path) = std::env::var_os("ALPHACONTROL_CONFIG") {
         return PathBuf::from(path);
+    }
+    if cfg!(target_os = "macos") {
+        // The executable sits inside the application bundle there.
+        return user_config_dir().join(FILE_NAME);
     }
     path_for(crate::update::exe_dir().as_deref(), crate::update::mode())
 }

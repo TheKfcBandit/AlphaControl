@@ -271,6 +271,9 @@ impl Drop for Remote {
     }
 }
 
+/// Whether this build can use Bluetooth at all.
+pub const SUPPORTED: bool = cfg!(windows);
+
 /// Look for Sony cameras advertising nearby for about `seconds`.
 pub fn scan(seconds: u32) -> Result<Vec<Found>> {
     #[cfg(windows)]
@@ -314,15 +317,15 @@ pub fn forget(address: u64) -> Result<()> {
 
 #[cfg(not(windows))]
 fn unsupported() -> Error {
-    Error::Unsupported("Bluetooth is only available in the Windows build so far.".into())
+    Error::Unsupported("Bluetooth is available on Windows only.".into())
 }
 
 /// The message for a camera that refuses remote commands.
 pub(crate) fn refused() -> Error {
     Error::Unsupported(
-        "The camera refused the command. On the camera, set MENU \u{203a} Network \u{203a} \
-         Bluetooth Rmt Ctrl to On. If it is on already, this computer was paired as a phone: \
-         forget the pairing and pair again from the camera's Bluetooth pairing screen."
+        "The camera refused the command. Set MENU \u{203a} Network \u{203a} Bluetooth Rmt Ctrl \
+         to On. If it is already on, remove the pairing and pair again from the camera's \
+         Pairing screen."
             .into(),
     )
 }

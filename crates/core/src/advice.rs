@@ -135,9 +135,9 @@ const FOCUS_MANUAL: i64 = 0x0001;
 
 fn how_to_switch(mode: &Mode, wanted: &str) -> String {
     if mode.is_movie() {
-        format!("On the camera, set MENU \u{203a} Exposure Mode to {wanted}.")
+        format!("Set MENU \u{203a} Exposure Mode to {wanted}.")
     } else {
-        format!("Turn the camera's mode dial to {wanted}.")
+        format!("Set the mode dial to {wanted}.")
     }
 }
 
@@ -161,39 +161,36 @@ pub fn why_locked(code: u16, facts: Facts<'_>) -> String {
     let automatic = matches!(mode.exposure, Auto | Scene | Panorama);
     let leave_auto = || {
         if mode.is_movie() {
-            "On the camera, set MENU \u{203a} Exposure Mode to P, A, S or M.".to_string()
+            "Set MENU \u{203a} Exposure Mode to P, A, S or M.".to_string()
         } else {
-            "Turn the camera's mode dial to P, A, S or M.".to_string()
+            "Set the mode dial to P, A, S or M.".to_string()
         }
     };
 
     let reason = match code {
         code::SHUTTER_SPEED if matches!(mode.exposure, Program | Aperture) || automatic => {
             Some(format!(
-                "The camera picks the shutter speed {in_mode}. {}",
+                "Shutter speed is automatic {in_mode}. {}",
                 how_to_switch(&mode, "S or M")
             ))
         }
         code::F_NUMBER if matches!(mode.exposure, Program | Shutter) || automatic => Some(format!(
-            "The camera picks the aperture {in_mode}. {}",
+            "Aperture is automatic {in_mode}. {}",
             how_to_switch(&mode, "A or M")
         )),
-        code::F_NUMBER if matches!(facts.get(code), Some(0 | 0xFFFE | 0xFFFF) | None) => Some(
-            "This lens has no electronic aperture, so the aperture is set on the lens itself."
-                .into(),
-        ),
+        code::F_NUMBER if matches!(facts.get(code), Some(0 | 0xFFFE | 0xFFFF) | None) => {
+            Some("The lens has no electronic aperture. Set the aperture on the lens.".into())
+        }
         code::ISO if automatic => Some(format!("ISO is automatic {in_mode}. {}", leave_auto())),
         code::EXPOSURE_COMP if automatic => Some(format!(
             "Exposure compensation is not available {in_mode}. {}",
             leave_auto()
         )),
-        code::EXPOSURE_COMP if mode.exposure == Manual && !facts.iso_auto() => Some(
-            "In M with a fixed ISO there is nothing to compensate. Set ISO to Auto to use \
-             exposure compensation in M."
-                .into(),
-        ),
+        code::EXPOSURE_COMP if mode.exposure == Manual && !facts.iso_auto() => {
+            Some("Not available in M with a fixed ISO. Set ISO to Auto.".into())
+        }
         code::COLOR_TEMP if !facts.is(code::WHITE_BALANCE, WB_COLOR_TEMP) && !automatic => {
-            Some("Set White balance to Colour temperature to dial in a Kelvin value.".into())
+            Some("Requires White balance set to Colour temperature.".into())
         }
         code::WHITE_BALANCE | code::COLOR_TEMP | code::WB_SHIFT_AB | code::WB_SHIFT_GM
             if automatic =>
@@ -204,24 +201,19 @@ pub fn why_locked(code: u16, facts: Facts<'_>) -> String {
             ))
         }
         code::DRO | code::CREATIVE_STYLE if facts.picture_profile_on() => Some(format!(
-            "{name} is switched off while a Picture profile is active."
+            "{name} is not available while a Picture profile is active."
         )),
         code::DRO | code::CREATIVE_STYLE if facts.picture_effect_on() => Some(format!(
-            "{name} is switched off while a Picture effect is on. Set Picture effect to Off."
+            "{name} is not available with a Picture effect. Set Picture effect to Off."
         )),
-        code::PICTURE_EFFECT if facts.raw_involved() && !mode.is_movie() => Some(
-            "Picture effects need Still quality set to JPEG. They are not available with RAW."
-                .into(),
-        ),
+        code::PICTURE_EFFECT if facts.raw_involved() && !mode.is_movie() => {
+            Some("Picture effects require Still quality set to JPEG.".into())
+        }
         code::PICTURE_EFFECT if facts.picture_profile_on() => {
             Some("Picture effects are not available while a Picture profile is active.".into())
         }
         code::DRO | code::CREATIVE_STYLE | code::PICTURE_EFFECT | code::METERING if automatic => {
-            Some(format!(
-                "The camera chooses {} itself {in_mode}. {}",
-                name.to_lowercase(),
-                leave_auto()
-            ))
+            Some(format!("{name} is automatic {in_mode}. {}", leave_auto()))
         }
         code::FOCUS_AREA | code::AF_TRACKING_SENSITIVITY
             if facts.is(code::FOCUS_MODE, FOCUS_MANUAL) =>
@@ -231,32 +223,28 @@ pub fn why_locked(code: u16, facts: Facts<'_>) -> String {
             ))
         }
         code::FOCUS_AREA if automatic => Some(format!(
-            "The camera chooses the focus area itself {in_mode}. {}",
+            "Focus area is automatic {in_mode}. {}",
             leave_auto()
         )),
         code::FOCUS_MODE => Some(
-            "The camera will not change focus mode right now. If the lens has an AF/MF switch, \
-             set it to AF."
-                .into(),
+            "Focus mode cannot be changed. If the lens has an AF/MF switch, set it to AF.".into(),
         ),
-        code::FOCUS_NEAR_FAR => Some(
-            "Stepping focus by hand needs manual focus. Set Focus mode to MF (and the lens \
-             switch to AF, so the camera can drive the lens)."
-                .into(),
-        ),
+        code::FOCUS_NEAR_FAR => {
+            Some("Manual focus steps require Focus mode MF, with the lens switch on AF.".into())
+        }
         code::FLASH_MODE | code::FLASH_COMP | code::RED_EYE | code::WIRELESS_FLASH
             if mode.is_movie() =>
         {
-            Some("The flash is not used in movie mode.".into())
+            Some("Flash is not available in Movie mode.".into())
         }
         code::FLASH_MODE | code::FLASH_COMP | code::RED_EYE | code::WIRELESS_FLASH => {
-            Some("Raise the pop-up flash or attach a flash to change flash settings.".into())
+            Some("Requires a raised or attached flash.".into())
         }
         code::IMAGE_SIZE if facts.raw_only() => {
             Some("Still size is fixed while Still quality is RAW.".into())
         }
         code::ZOOM_SETTING if facts.raw_involved() => {
-            Some("Clear Image Zoom and Digital zoom need Still quality set to JPEG.".into())
+            Some("Clear Image Zoom and Digital zoom require Still quality set to JPEG.".into())
         }
         code::DRIVE_MODE
         | code::COMPRESSION
@@ -269,8 +257,7 @@ pub fn why_locked(code: u16, facts: Facts<'_>) -> String {
             if mode.is_movie() =>
         {
             Some(format!(
-                "{name} is a stills setting and is locked {in_mode}. Turn the mode dial to a \
-                 stills mode to change it."
+                "Stills settings are locked {in_mode}. Set the mode dial to a stills mode."
             ))
         }
         code::MOVIE_FORMAT | code::MOVIE_SETTING if facts.is(code::MOVIE_STATE, 1) => {
@@ -278,7 +265,7 @@ pub fn why_locked(code: u16, facts: Facts<'_>) -> String {
         }
         _ => None,
     };
-    reason.unwrap_or_else(|| format!("The camera has {} locked {in_mode}.", name.to_lowercase()))
+    reason.unwrap_or_else(|| format!("{name} is locked {in_mode}."))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -328,33 +315,30 @@ pub fn notices(facts: Facts<'_>) -> Vec<Notice> {
                 "auto-mode",
                 Level::Tip,
                 format!(
-                    "The camera is in {}, so it chooses exposure and colour itself and most \
-                     settings here are locked. For full control turn the mode dial to Movie \
-                     and set Exposure Mode to M.",
+                    "{} mode: exposure and colour are automatic and most settings are locked. \
+                     For full control, use Movie mode with Exposure Mode M.",
                     mode.name
                 ),
             ),
             (Exposure::Panorama, _) => add(
                 "panorama",
                 Level::Tip,
-                "The mode dial is on Sweep Panorama, which locks most settings. Turn it to \
-                 Movie for webcam use."
+                "Sweep Panorama locks most settings. Set the mode dial to Movie for webcam use."
                     .into(),
             ),
             (_, Media::Still) => add(
                 "stills-mode",
                 Level::Tip,
                 format!(
-                    "The mode dial is on a stills mode ({}). The HDMI picture then shows the \
-                     stills preview. Turn the dial to Movie so framing and exposure match video.",
+                    "Stills mode ({}): HDMI shows the stills preview. Movie mode matches video \
+                     framing and exposure.",
                     mode.name
                 ),
             ),
             (_, Media::SlowQuick) => add(
                 "sq-mode",
                 Level::Tip,
-                "The mode dial is on S&Q (slow and quick motion). Turn it to Movie for normal \
-                 video."
+                "S&Q (slow and quick motion) mode. Set the mode dial to Movie for normal video."
                     .into(),
             ),
             _ => {}
@@ -364,8 +348,8 @@ pub fn notices(facts: Facts<'_>) -> Vec<Notice> {
         add(
             "cannot-record",
             Level::Tip,
-            "The camera cannot record right now. Recording needs a memory card with free space; \
-             the HDMI output for the Cam Link works without one."
+            "Recording is unavailable. It requires a memory card with free space. HDMI output \
+             is not affected."
                 .into(),
         );
     }
@@ -376,19 +360,17 @@ pub fn notices(facts: Facts<'_>) -> Vec<Notice> {
 pub fn usb_zoom_problem(has_zoom_control: bool, facts: Facts<'_>) -> Option<String> {
     if !has_zoom_control {
         return Some(
-            "This camera has no zoom command in its USB remote mode (bodies from about 2020 on \
-             do)."
-                .into(),
+            "This camera has no USB zoom command (available on bodies from 2020 on).".into(),
         );
     }
     if facts.is(code::ZOOM_ENABLED, 0) {
         return Some(if facts.is(code::ZOOM_SETTING, 1) {
-            "Zoom needs a power zoom lens. With other lenses, set Zoom range to Clear Image \
-             Zoom or Digital zoom."
+            "Zoom requires a power zoom lens, or Zoom range set to Clear Image Zoom or Digital \
+             zoom."
                 .into()
         } else {
-            "The camera cannot zoom right now. Clear Image Zoom and Digital zoom need Still \
-             quality set to JPEG."
+            "Zoom is unavailable. Clear Image Zoom and Digital zoom require Still quality set \
+             to JPEG."
                 .into()
         });
     }
@@ -463,7 +445,7 @@ mod tests {
     fn unknown_reasons_still_say_something() {
         let props = [prop(code::EXPOSURE_PROGRAM, 1)];
         let why = why_locked(code::SAVE_DESTINATION, Facts(&props));
-        assert_eq!(why, "The camera has save stills to locked in M.");
+        assert_eq!(why, "Save stills to is locked in M.");
     }
 
     #[test]
@@ -483,7 +465,7 @@ mod tests {
     fn zoom_over_usb_explains_what_is_missing() {
         assert!(usb_zoom_problem(false, Facts(&[]))
             .unwrap()
-            .contains("no zoom command"));
+            .contains("no USB zoom command"));
         let off = [prop(code::ZOOM_ENABLED, 0), prop(code::ZOOM_SETTING, 1)];
         assert!(usb_zoom_problem(true, Facts(&off))
             .unwrap()

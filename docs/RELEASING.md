@@ -1,25 +1,23 @@
 # Builds and releases
 
-Nothing here runs on its own. Pushes are only tested.
-
-| Workflow | Started | Produces |
+| Workflow | Trigger | Output |
 | --- | --- | --- |
-| CI | every push and pull request | test results; nothing to download |
-| Nightly build | by hand | installers and portable folders for x64 and ARM64, as workflow artifacts |
-| Release | by hand | a GitHub release with installers, portable zips, checksums and source |
+| Tests | Push, pull request | Test results. No downloads |
+| Nightly build | Manual | Workflow artifacts for Windows, Linux and macOS, x64 and ARM64 |
+| Release | Manual | GitHub release with all downloads, checksums and source |
 
 ## Nightly build
 
 Actions > **Nightly build** > Run workflow, on `main`.
 
-The artifacts are on the run's page (GitHub login needed to download).
-A nightly build calls itself, for example,
-`0.1.0 (nightly 391ec31)` under Settings > Updates.
+The artifacts are on the run's page (GitHub login required). A nightly build
+identifies itself as, for example, `0.1.0 (nightly 391ec31)` under
+Settings > Updates.
 
 ## Release
 
 1. Set the new version in `Cargo.toml` (`[workspace.package] version`), run
-   `cargo check` so `Cargo.lock` follows, commit, push, wait for CI.
+   `cargo check` so `Cargo.lock` follows, commit, push, wait for the tests.
 2. Actions > **Release** > Run workflow, on that commit. Enter the same
    version. Leave "draft" ticked.
 3. The workflow refuses to run if the version does not match `Cargo.toml` or
@@ -31,15 +29,22 @@ A nightly build calls itself, for example,
    AlphaControl-<version>-windows-arm64-setup.exe
    AlphaControl-<version>-windows-x64-portable.zip
    AlphaControl-<version>-windows-arm64-portable.zip
+   AlphaControl-<version>-linux-x64.tar.gz
+   AlphaControl-<version>-linux-arm64.tar.gz
+   AlphaControl-<version>-macos-x64.tar.gz
+   AlphaControl-<version>-macos-arm64.tar.gz
    SHA256SUMS.txt
    ```
 
    GitHub adds the source as zip and tar.gz.
-4. Look the draft over, edit the notes, publish it.
+4. Review the draft, edit the notes, publish it.
 
 Do not rename the files. The updater finds its download by these names.
 
 ## How the updater uses a release
+
+Self-update is Windows only. Linux and macOS builds show the notification
+with a link to the release page.
 
 - It reads `releases/latest` of this repository, so drafts and pre-releases
   reach nobody.
@@ -56,6 +61,15 @@ Do not rename the files. The updater finds its download by these names.
   releases and its SHA-256 matches `SHA256SUMS.txt` from the same release.
   That guards against a damaged or swapped file, not against a compromised
   GitHub account. Signing the builds would be the next step.
+
+## Linux and macOS
+
+- Linux: built on Ubuntu 22.04 (glibc 2.35), linked against the system
+  OpenSSL 3. The archive contains both executables and the udev rule from
+  `packaging/linux`.
+- macOS: an ad-hoc signed `AlphaControl.app` and `alphactl`. Not notarized,
+  so the quarantine attribute has to be removed after download.
+- Neither has been tested with a camera. Bluetooth is not implemented there.
 
 ## The installer
 

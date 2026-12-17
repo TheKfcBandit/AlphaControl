@@ -1,24 +1,38 @@
 # AlphaControl
 
-A portable Windows application for controlling a Sony Alpha camera used as a
+A lightweight application for controlling a Sony Alpha camera used as a
 webcam through an HDMI capture device.
 
 An alternative to Sony's Imaging Edge Desktop, which streams live view over
 USB and causes cameras to overheat. AlphaControl uses the same "PC Remote"
 mode without requesting live view.
 
-![AlphaControl connected to the demo camera](docs/screenshot.png)
+<img src="docs/screenshot.png" alt="AlphaControl connected to the simulated camera" width="380">
 
 ## Download
 
-Nightly builds are available as artifacts of the latest
+Nightly builds are the artifacts of the latest
 [Nightly build](https://github.com/TheKfcBandit/AlphaControl/actions/workflows/nightly.yml)
 run (GitHub login required).
 
-| | x64 | ARM64 |
+| Platform | x64 | ARM64 |
 | --- | --- | --- |
-| Portable | `AlphaControl-x64-portable` | `AlphaControl-arm64-portable` |
-| Installer | `AlphaControl-x64-setup` | `AlphaControl-arm64-setup` |
+| Windows, portable | `AlphaControl-windows-x64-portable` | `AlphaControl-windows-arm64-portable` |
+| Windows, installer | `AlphaControl-windows-x64-setup` | `AlphaControl-windows-arm64-setup` |
+| Linux | `AlphaControl-linux-x64` | `AlphaControl-linux-arm64` |
+| macOS | `AlphaControl-macos-x64` | `AlphaControl-macos-arm64` |
+
+| | Windows | Linux | macOS |
+| --- | :---: | :---: | :---: |
+| USB control | ✅ | ✅ | ✅ |
+| Bluetooth control | ✅ | ❌ | ❌ |
+| Built-in updater | ✅ | ❌ | ❌ |
+| Tested with a camera | ✅ | ❌ | ❌ |
+
+Builds are unsigned.
+
+<details>
+<summary>Windows</summary>
 
 | | Portable | Installer |
 | --- | --- | --- |
@@ -26,49 +40,49 @@ run (GitHub login required).
 | Settings and presets | `AlphaControl.json` beside the executable | `%APPDATA%\AlphaControl` |
 | Removal | Delete the folder | Uninstaller, with optional removal of settings |
 
-Builds are unsigned, so Windows SmartScreen may warn on first start. A
-Bluetooth pairing, if used, is stored by Windows and removed with
-Settings > Forget.
+SmartScreen may warn on first start. A Bluetooth pairing is stored by
+Windows and removed with **Settings > Forget**.
+
+</details>
+
+<details>
+<summary>Linux</summary>
+
+```sh
+tar -xzf AlphaControl-*-linux-*.tar.gz
+cd AlphaControl-*-linux-*
+sudo cp 70-alphacontrol.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger
+./AlphaControl
+```
+
+The udev rule grants the logged-in user access to Sony USB devices.
+Requires glibc 2.35 or later, OpenSSL 3 and OpenGL. Settings are stored in
+`AlphaControl.json` beside the executable.
+
+</details>
+
+<details>
+<summary>macOS</summary>
+
+```sh
+tar -xzf AlphaControl-*-macos-*.tar.gz
+xattr -dr com.apple.quarantine AlphaControl-*-macos-*/AlphaControl.app
+open AlphaControl-*-macos-*/AlphaControl.app
+```
+
+Requires macOS 11 or later. Settings are stored in
+`~/Library/Application Support/AlphaControl`.
+
+</details>
 
 ### Updates
 
-AlphaControl checks GitHub for a newer release on start (optional). An update
-is installed only on request: a portable copy replaces its files in place, an
-installed copy runs the new installer. Downloads are verified against the
-release's `SHA256SUMS.txt`.
-
-## Features
-
-- Shutter speed, aperture, ISO, exposure compensation
-- White balance, colour temperature, A-B and G-M shift, AWB lock, picture effect
-- Metering, D-Range Optimizer, focus mode, focus area
-- Autofocus, AF/MF hold, manual focus
-- Zoom with adjustable speed
-- Record, photo, AE lock, flash lock, C1, AF-ON
-- Presets, stored in the app or as files in a `presets` folder
-- Still settings: quality, size, aspect ratio, drive mode, flash, save destination
-- Full list of reported camera properties
-- Follows changes made on the camera, reconnects automatically
-- Mode-dependent settings are greyed out with the reason and the required change
-- Always-on-top window, demo camera, command line tool
-
-## Connections
-
-USB is the primary link. Bluetooth is optional and adds the functions of
-Sony's wireless remote commander. Controls sent over Bluetooth are marked BT.
-
-| | USB | Bluetooth |
-| --- | --- | --- |
-| Shutter, aperture, ISO, exposure compensation | yes | no |
-| White balance, colour, metering, DRO, focus mode and area | yes | no |
-| Record, photo, autofocus | yes | yes |
-| Manual focus | single steps | held, variable speed |
-| Zoom | bodies from 2020 on | yes |
-| C1 custom button, AF-ON | no | yes |
-| Battery, camera state, changes made on the camera | yes | recording and focus state |
-
-Zoom over Bluetooth drives a power zoom lens optically. Other lenses require
-Clear Image Zoom or Digital Zoom (MENU > Zoom Setting).
+AlphaControl checks GitHub for a newer release on start (optional). On
+Windows, an update is installed on request: a portable copy replaces its
+files in place, an installed copy runs the new installer. Downloads are
+verified against the release's `SHA256SUMS.txt`. On Linux and macOS, the
+notification links to the release page.
 
 ## Setup
 
@@ -80,33 +94,60 @@ Clear Image Zoom or Digital Zoom (MENU > Zoom Setting).
 4. Close Imaging Edge Remote. Only one program can control the camera.
 5. Start AlphaControl.
 
-No driver installation is required. The standard Windows camera driver is
+No driver installation is required on Windows. The standard camera driver is
 used, so Imaging Edge remains functional.
 
-### Bluetooth
+### Bluetooth (Windows)
 
 1. Camera: **MENU > Network > Bluetooth Settings > Bluetooth Function > On**.
 2. Camera: **MENU > Network > Bluetooth Rmt Ctrl > On**.
 3. Camera: **MENU > Network > Bluetooth Settings > Pairing**. Keep the screen open.
-4. AlphaControl: **Settings > Use Bluetooth > Search for cameras > Pair**.
+4. AlphaControl: **Settings > Enable Bluetooth > Search for cameras > Pair**.
 
-Pairing is required once. While Bluetooth Rmt Ctrl is on, the camera does not
-enter power save and cannot use the smartphone location link.
+Pairing is required once.
 
-## Known limitations
+> [!NOTE]
+> While Bluetooth Rmt Ctrl is on, the camera does not enter power save and
+> cannot use the smartphone location link.
 
-On the a6100 in Movie mode, the HDMI output is black while a USB PC Remote
-session is open and returns when the session is closed. Bluetooth does not
-affect HDMI.
+## Features
 
-## Recommended camera settings
+USB is the primary link. Bluetooth is optional and adds the functions of
+Sony's wireless remote commander. Controls sent over Bluetooth are marked BT.
 
-[docs/CAMERA-SETTINGS.md](docs/CAMERA-SETTINGS.md) lists the camera menu
-settings relevant to webcam use, with recommended values.
+| Function | USB | Bluetooth |
+| --- | :---: | :---: |
+| Shutter speed, aperture, ISO, exposure compensation | ✅ | ❌ |
+| White balance, colour temperature, A-B and G-M shift | ✅ | ❌ |
+| Metering, D-Range Optimizer, picture effect | ✅ | ❌ |
+| Focus mode, focus area | ✅ | ❌ |
+| AE lock, AWB lock, flash lock | ✅ | ❌ |
+| Still settings: quality, size, aspect ratio, drive mode, flash | ✅ | ❌ |
+| Battery level, camera state, changes made on the camera | ✅ | ❌ |
+| Record, photo, autofocus | ✅ | ✅ |
+| Manual focus, single steps | ✅ | ❌ |
+| Manual focus, held with variable speed | ❌ | ✅ |
+| Zoom | ✅ ¹ | ✅ ² |
+| C1 custom button, AF-ON | ❌ | ✅ |
 
-## Command line
+¹ Bodies from 2020 on.<br>
+² Requires a power zoom lens, or Clear Image Zoom or Digital Zoom
+(**MENU > Zoom Setting**).
 
-`alphactl.exe` is included in both downloads.
+Also included:
+
+- Presets, stored in the application or as files in a `presets` folder
+- Settings locked by the current camera mode are greyed out, with the reason
+  and the required change
+- Automatic reconnection
+- Always-on-top window
+- Simulated camera for trying the application without hardware
+- Command line tool, `alphactl`
+
+<details>
+<summary>Command line</summary>
+
+`alphactl` is included in every download.
 
 ```
 alphactl status              all settings and values
@@ -121,53 +162,94 @@ alphactl dump                raw camera data for bug reports
 alphactl --demo status       run against the simulated camera
 ```
 
+</details>
+
+## Recommended camera settings
+
+[docs/CAMERA-SETTINGS.md](docs/CAMERA-SETTINGS.md) lists the camera menu
+settings relevant to webcam use, with recommended values.
+
 ## Troubleshooting
 
-**No camera connected.** Run `alphactl doctor`. A camera in PC Remote mode is
-listed with Sony's vendor id `054c` and a still image interface. If it is
-absent, set Ctrl w/ Smartphone to Off, use a data-capable cable, and power
-cycle the camera.
+<details>
+<summary>No camera connected</summary>
 
-**HDMI output black in Movie mode with USB connected.** See
-[Known limitations](#known-limitations).
+Run `alphactl doctor`. A camera in PC Remote mode is listed with Sony's
+vendor id `054c` and a still image interface. If it is absent:
 
-**Bluetooth does not pair.** The camera must show its Pairing screen with
-Bluetooth Rmt Ctrl On. If Windows paired the camera previously, use
-Settings > Forget and pair again.
+- Set **Ctrl w/ Smartphone** to **Off**.
+- Use a data-capable USB cable.
+- Power cycle the camera.
+- Linux: install the udev rule (see [Download](#download)).
+- Close other programs that use the camera.
 
-## Building
+</details>
 
-Requires [Rust](https://rustup.rs).
+<details>
+<summary>HDMI output is black in Movie mode while USB is connected</summary>
 
-```
+Known behaviour of the a6100. The HDMI output returns when the USB session
+is closed (**Settings > Disconnect**). Bluetooth does not affect HDMI.
+
+</details>
+
+<details>
+<summary>Bluetooth does not pair</summary>
+
+The camera must show its Pairing screen with **Bluetooth Rmt Ctrl** set to
+**On**. If Windows paired the camera previously, use **Settings > Forget**
+and pair again.
+
+</details>
+
+<details>
+<summary>A setting is greyed out</summary>
+
+The camera locks settings depending on its mode. The reason and the required
+change are shown below the setting.
+
+</details>
+
+<details>
+<summary>Zoom is unavailable over USB</summary>
+
+Bodies released before 2020 have no USB zoom command. Use Bluetooth.
+
+</details>
+
+## Reporting issues
+
+Use the [issue forms](https://github.com/TheKfcBandit/AlphaControl/issues/new/choose).
+Include the output of `alphactl dump` for camera-related reports. It contains
+no serial number.
+
+## Development
+
+Requires [Rust](https://rustup.rs). Linux additionally requires `libssl-dev`
+and `pkg-config`.
+
+```sh
 cargo build --release -p alphacontrol -p alphacontrol-cli
 cargo test --workspace
 ```
 
-| Folder | Contents |
+| Path | Contents |
 | --- | --- |
 | `crates/core` | USB protocol, Bluetooth remote, simulator, mode advice |
-| `crates/app` | Application window (`AlphaControl.exe`) |
+| `crates/app` | Application window |
 | `crates/cli` | `alphactl` |
-| `docs` | Project documentation |
-| `installer` | Inno Setup script |
+| `installer` | Inno Setup script (Windows) |
+| `packaging` | Linux udev rule |
+| `docs` | Documentation |
 
-Linux and macOS builds connect over raw USB without Bluetooth and are not
-maintained targets.
+| Workflow | Trigger | Output |
+| --- | --- | --- |
+| Tests | Push, pull request | Test results |
+| Nightly build | Manual | Build artifacts |
+| Release | Manual | GitHub release |
 
-## Documentation
-
-- [Recommended camera settings](docs/CAMERA-SETTINGS.md)
-- [Requirements matrix](docs/REQUIREMENTS.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Research notes](docs/RESEARCH.md)
-- [Hardware test checklist](docs/HARDWARE-TESTING.md)
 - [Builds and releases](docs/RELEASING.md)
-
-## Reporting issues
-
-Use the issue forms. Include the output of `alphactl dump` for camera-related
-reports. It contains no serial number.
+- [Protocol notes](docs/PROTOCOL.md)
 
 ## Acknowledgements
 

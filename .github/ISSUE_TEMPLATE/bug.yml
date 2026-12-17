@@ -27,12 +27,12 @@ body:
     attributes:
       label: Output of `alphactl dump`
       description: >
-        Run `alphactl dump` in a terminal next to the app, with the camera
-        connected. It lists the camera's settings and nothing personal. For
-        connection problems, run `set ALPHACONTROL_LOG=debug` first.
+        Run `alphactl dump` with the camera connected. It contains no serial
+        number. For connection problems, set `ALPHACONTROL_LOG=debug` first
+        and include `alphactl doctor`.
       render: text
   - type: input
     id: build
     attributes:
-      label: Build
-      description: The date you downloaded the nightly build, or the commit
+      label: Build and operating system
+      description: Version as shown under Settings > Updates

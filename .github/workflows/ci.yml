@@ -1,7 +1,7 @@
-# Checks every push and pull request. It builds nothing to download: the
-# downloads come from the nightly and release workflows, which are started
-# by hand.
-name: CI
+# Runs the tests on every push and pull request. It builds nothing to
+# download: the downloads come from the nightly and release workflows, which
+# are started by hand.
+name: Tests
 
 on:
   push:
@@ -39,3 +39,12 @@ jobs:
       - run: cargo test --workspace
       - name: Check that it compiles for ARM64
         run: cargo check --workspace --target aarch64-pc-windows-msvc
+
+  macos:
+    name: Test (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace

@@ -1,6 +1,6 @@
-name: Hardware test report
-description: Results of docs/HARDWARE-TESTING.md on a real camera
-labels: [hardware-test]
+name: Camera report
+description: What works and what does not on a camera model
+labels: [camera-report]
 body:
   - type: input
     id: camera
@@ -11,19 +11,19 @@ body:
   - type: input
     id: build
     attributes:
-      label: Build (download date or commit)
+      label: Build and operating system
     validations:
       required: true
   - type: textarea
     id: results
     attributes:
       label: Results
-      description: The check numbers that passed and failed, with notes
       value: |
-        1. USB connection:
-        2. Settings over USB:
-        3. Bluetooth:
-        4. Portable behaviour:
+        USB connection:
+        Settings over USB:
+        Zoom:
+        Bluetooth:
+        HDMI output while connected:
     validations:
       required: true
   - type: textarea

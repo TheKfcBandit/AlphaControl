@@ -1,6 +1,6 @@
 # Makes a release. Started by hand (Actions > Release > Run workflow) from
-# the commit to release. It builds the installers and portable zips for x64
-# and ARM64, writes SHA256SUMS.txt, tags the commit v<version> and creates
+# the commit to release. It builds the Windows installers and portable zips
+# and the Linux and macOS archives for x64 and ARM64, writes SHA256SUMS.txt, tags the commit v<version> and creates
 # the GitHub release with those files. GitHub adds the source archives.
 #
 # The built-in updater looks at the latest published release, so a draft
@@ -73,8 +73,10 @@ jobs:
         run: |
           mkdir release
           for arch in x64 arm64; do
-            (cd "artifacts/AlphaControl-$arch-portable" && zip -9 -q "$GITHUB_WORKSPACE/release/AlphaControl-$VERSION-windows-$arch-portable.zip" AlphaControl.exe alphactl.exe)
-            cp "artifacts/AlphaControl-$arch-setup/AlphaControl-$VERSION-windows-$arch-setup.exe" release/
+            (cd "artifacts/AlphaControl-windows-$arch-portable" && zip -9 -q "$GITHUB_WORKSPACE/release/AlphaControl-$VERSION-windows-$arch-portable.zip" AlphaControl.exe alphactl.exe)
+            cp "artifacts/AlphaControl-windows-$arch-setup/AlphaControl-$VERSION-windows-$arch-setup.exe" release/
+            cp "artifacts/AlphaControl-linux-$arch/AlphaControl-$VERSION-linux-$arch.tar.gz" release/
+            cp "artifacts/AlphaControl-macos-$arch/AlphaControl-$VERSION-macos-$arch.tar.gz" release/
           done
           (cd release && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - name: Create the release

@@ -156,7 +156,7 @@ impl App {
                 }
                 Note::Report(text) => {
                     ctx.copy_text(text);
-                    self.toast("Camera report copied to the clipboard.", false);
+                    self.toast("Report copied to the clipboard.", false);
                 }
                 Note::BluetoothPaired { address, name } => {
                     self.save_settings(|s| {
@@ -254,6 +254,46 @@ fn section<R>(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui) -> R) -> R {
             body(ui)
         })
         .inner
+}
+
+/// A section that starts folded: the title row opens and closes it.
+fn folding_section(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let id = ui.make_persistent_id(("section", title));
+        let mut state =
+            egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
+        let row = ui
+            .horizontal(|ui| {
+                ui.label(
+                    RichText::new(title.to_uppercase())
+                        .small()
+                        .color(WEAK)
+                        .strong(),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let (rect, response) =
+                        ui.allocate_exact_size(egui::vec2(14.0, 14.0), Sense::hover());
+                    let openness = state.openness(ui.ctx());
+                    egui::collapsing_header::paint_default_icon(
+                        ui,
+                        openness,
+                        &response.with_new_rect(rect),
+                    );
+                });
+            })
+            .response;
+        let row = ui
+            .interact(row.rect, id.with("row"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        if row.clicked() {
+            state.toggle(ui);
+        }
+        state.show_body_unindented(ui, |ui| {
+            ui.add_space(2.0);
+            body(ui)
+        });
+    });
 }
 
 fn weak(text: impl Into<String>) -> RichText {
@@ -366,7 +406,7 @@ impl App {
             };
             ui.label(RichText::new(title).heading().strong());
             if cam.demo && cam.connected {
-                chip(ui, "DEMO", ACCENT, "A simulated camera, not a real one.");
+                chip(ui, "DEMO", ACCENT, "Simulated camera.");
             }
             if cam.connected {
                 chip(ui, "USB", GOOD, &cam.link);
@@ -375,9 +415,9 @@ impl App {
             }
             match &bt.state {
                 BtState::Off => {}
-                BtState::Ready => chip(ui, "BT", BLUE, "Bluetooth remote link is up."),
+                BtState::Ready => chip(ui, "BT", BLUE, "Bluetooth connected."),
                 BtState::Connecting => chip(ui, "BT\u{2026}", WEAK, "Connecting over Bluetooth."),
-                BtState::NoCamera => chip(ui, "BT", WEAK, "No camera paired yet. Open Settings."),
+                BtState::NoCamera => chip(ui, "BT", WEAK, "No camera paired."),
                 BtState::Waiting(why) => chip(ui, "BT", WEAK, why),
             }
 
@@ -421,10 +461,10 @@ impl App {
                 ui.label(text);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if let Some(update) = update {
-                        if ui.button("Update").clicked() {
+                        if update::SELF_UPDATE && ui.button("Update").clicked() {
                             self.updater.install(update.clone());
                         }
-                        ui.hyperlink_to("What's new", &update.page);
+                        ui.hyperlink_to("Release notes", &update.page);
                     } else {
                         ui.spinner();
                     }
@@ -437,15 +477,18 @@ impl App {
     fn update_settings(&mut self, ui: &mut Ui, settings: &crate::store::Settings) {
         ui.label(weak("UPDATES").small().strong());
         ui.label(format!(
-            "AlphaControl {} \u{b7} {} \u{b7} {}",
+            "AlphaControl {} \u{b7} {} \u{b7} {} {}",
             update::version_text(),
             update::mode().label(),
+            update::os_label(),
             update::arch()
         ));
         let mut check = settings.check_updates;
         if ui
-            .checkbox(&mut check, "Look for a new version on start")
-            .on_hover_text("Asks GitHub for the latest release. Nothing is downloaded until you choose Update.")
+            .checkbox(&mut check, "Check for updates on start")
+            .on_hover_text(
+                "Queries GitHub for the latest release. Updates are installed on request.",
+            )
             .changed()
         {
             self.save_settings(|s| s.check_updates = check);
@@ -467,12 +510,15 @@ impl App {
                     ui.label(weak("Checking\u{2026}"));
                 }
                 update::State::UpToDate => {
-                    ui.label(RichText::new("You have the latest release.").color(GOOD));
+                    ui.label(RichText::new("Up to date.").color(GOOD));
                 }
-                update::State::Available(u) => {
+                update::State::Available(u) if update::SELF_UPDATE => {
                     if ui.button(format!("Update to {}", u.version)).clicked() {
                         self.updater.install(u.clone());
                     }
+                }
+                update::State::Available(u) => {
+                    ui.hyperlink_to(format!("Download {}", u.version), &u.page);
                 }
                 update::State::Installing(u) => {
                     ui.label(weak(format!("Downloading {}\u{2026}", u.version)));
@@ -484,12 +530,9 @@ impl App {
             ui.add(egui::Label::new(RichText::new(why).color(RED)).wrap());
         }
         let how = match update::mode() {
-            update::Mode::Installed => {
-                "Installed copy: an update downloads the new installer and runs it."
-            }
-            update::Mode::Portable => {
-                "Portable copy: an update replaces the files in this folder and nothing else."
-            }
+            _ if !update::SELF_UPDATE => "Updates are downloaded from the release page.",
+            update::Mode::Installed => "Installed copy. Updates run the new installer.",
+            update::Mode::Portable => "Portable copy. Updates replace the files in this folder.",
         };
         ui.add(egui::Label::new(weak(how).small()).wrap());
     }
@@ -515,7 +558,7 @@ impl App {
                     if notice.level == Level::Tip
                         && ui
                             .add(egui::Button::new(weak("\u{d7}")).frame(false))
-                            .on_hover_text("Do not show this tip again")
+                            .on_hover_text("Dismiss")
                             .clicked()
                     {
                         let id = notice.id.to_string();
@@ -543,9 +586,8 @@ impl App {
             ui.set_width(ui.available_width());
             ui.add(
                 egui::Label::new(
-                    "Connected over Bluetooth only. That link works like Sony's wireless \
-                     remote: zoom, focus, record and the shutter, but no settings. Connect the \
-                     USB cable (USB Connection: PC Remote) for everything else.",
+                    "Bluetooth only: zoom, focus, record and shutter. Settings require USB \
+                     (USB Connection: PC Remote).",
                 )
                 .wrap(),
             );
@@ -560,12 +602,11 @@ impl App {
 
     fn disconnected(&mut self, ui: &mut Ui, cam: &Snapshot, bt: &BtSnapshot) {
         section(ui, "No camera connected", |ui| {
-            ui.label(RichText::new("Connect your camera").heading());
+            ui.label(RichText::new("Connect a camera").heading());
             for (n, step) in [
-                "Connect the camera to this computer by USB and switch it on.",
-                "On the camera, set MENU \u{203a} Setup \u{203a} USB Connection to PC Remote.",
-                "Close Imaging Edge Remote if it is open: only one program can control the \
-                 camera at a time.",
+                "Connect the camera by USB and switch it on.",
+                "Camera: MENU \u{203a} Setup \u{203a} USB Connection \u{203a} PC Remote.",
+                "Close Imaging Edge Remote. Only one program can control the camera.",
             ]
             .iter()
             .enumerate()
@@ -583,16 +624,16 @@ impl App {
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.button("Look again").clicked() {
+                if ui.button("Retry").clicked() {
                     self.cam.send(Command::Connect(None));
                 }
-                if !self.demo && ui.button("Try the demo camera").clicked() {
+                if !self.demo && ui.button("Demo camera").clicked() {
                     self.cam.send(Command::Connect(Some(DEMO_ID.into())));
                 }
             });
             ui.label(weak(
-                "AlphaControl never switches on USB live view. On the a6100 in Movie mode \
-                 the HDMI output is black while USB is connected.",
+                "USB live view is never enabled. On the a6100 in Movie mode, HDMI output is \
+                 black while USB is connected.",
             ));
         });
         if bt.state != BtState::Off {
@@ -608,11 +649,11 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(weak("Mode"));
                 ui.label(RichText::new(&cam.mode).strong())
-                    .on_hover_text("The shooting mode is chosen on the camera.");
+                    .on_hover_text("Set on the camera.");
                 if cam.demo {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         egui::ComboBox::from_id_salt("demo-dial")
-                            .selected_text("Turn demo dial")
+                            .selected_text("Demo mode dial")
                             .show_ui(ui, |ui| {
                                 for (value, name) in [
                                     (0x8053, "Movie (M)"),
@@ -659,8 +700,7 @@ impl App {
                 lock_note(
                     ui,
                     &format!(
-                        "The camera sets all four itself in {}. Switch it to P, A, S or M \
-                         to set them here.",
+                        "Set automatically in {}. Available in P, A, S and M.",
                         cam.mode
                     ),
                 );
@@ -841,7 +881,7 @@ impl App {
             }
             if cam.has_control(code::AWBL_BUTTON) {
                 let locked = cam.value(code::AWBL_INDICATION) == Some(2);
-                self.lock_toggle(ui, "Hold auto white balance", locked, code::AWBL_BUTTON);
+                self.lock_toggle(ui, "AWB lock", locked, code::AWBL_BUTTON);
             }
         });
     }
@@ -872,7 +912,7 @@ impl App {
                 if usb_af || bt.ready() {
                     let button = wide_button("Autofocus (hold)", 150.0, 32.0);
                     let (response, hold) = hold_button(ui, true, button);
-                    response.on_hover_text("Like half-pressing the shutter button.");
+                    response.on_hover_text("Shutter half-press.");
                     match hold {
                         Hold::Pressed if usb_af => self.cam.send(Command::Button {
                             code: code::SHUTTER_HALF,
@@ -901,9 +941,7 @@ impl App {
             if cam.has_control(code::AF_MF_HOLD) && cam.value(code::AF_MF_HOLD_ENABLED) != Some(0) {
                 let (response, hold) =
                     hold_button(ui, true, wide_button("AF/MF hold", 150.0, 28.0));
-                response.on_hover_text(
-                    "Switches between autofocus and manual focus for as long as it is held.",
-                );
+                response.on_hover_text("Switches between AF and MF while held.");
                 match hold {
                     Hold::Pressed | Hold::Released => self.cam.send(Command::Button {
                         code: code::AF_MF_HOLD,
@@ -959,7 +997,7 @@ impl App {
                 });
                 lock_note(
                     ui,
-                    "Over Bluetooth. The camera must be in MF (or DMF) with the lens switch on AF.",
+                    "Bluetooth. Requires MF or DMF, with the lens switch on AF.",
                 );
             } else if cam.connected {
                 lock_note(
@@ -1066,9 +1104,8 @@ impl App {
                     ui.add(
                         egui::Label::new(
                             weak(
-                                "Zooms a power zoom lens. With other lenses, switch on Clear \
-                                 Image Zoom or Digital zoom on the camera (MENU \u{203a} Zoom \
-                                 Setting).",
+                                "Requires a power zoom lens, or Clear Image Zoom or Digital \
+                                 Zoom (MENU \u{203a} Zoom Setting).",
                             )
                             .small(),
                         )
@@ -1080,18 +1117,13 @@ impl App {
                         lock_note(ui, problem);
                     }
                     match &bt.state {
-                        BtState::Off | BtState::NoCamera => {
-                            ui.add(
-                                egui::Label::new(
-                                    "Bluetooth can zoom this camera: AlphaControl then acts \
-                                     as Sony's wireless remote.",
-                                )
-                                .wrap(),
-                            );
-                            if ui.button("Set up Bluetooth zoom").clicked() {
+                        BtState::Off | BtState::NoCamera if ble::SUPPORTED || self.demo => {
+                            ui.label("Zoom is available over Bluetooth.");
+                            if ui.button("Set up Bluetooth").clicked() {
                                 self.settings_open = true;
                             }
                         }
+                        BtState::Off | BtState::NoCamera => {}
                         _ => self.bluetooth_status(ui, bt),
                     }
                 }
@@ -1102,10 +1134,10 @@ impl App {
     fn bluetooth_status(&mut self, ui: &mut Ui, bt: &BtSnapshot) {
         match &bt.state {
             BtState::Off => {
-                ui.label(weak("Bluetooth is switched off."));
+                ui.label(weak("Bluetooth is off."));
             }
             BtState::NoCamera => {
-                ui.label(weak("No camera is paired for Bluetooth yet."));
+                ui.label(weak("No camera paired."));
             }
             BtState::Connecting => {
                 ui.horizontal(|ui| {
@@ -1117,7 +1149,7 @@ impl App {
                 ui.label(RichText::new(format!("Bluetooth connected to {}.", bt.name)).color(BLUE));
             }
             BtState::Waiting(why) => {
-                ui.add(egui::Label::new(weak(format!("Bluetooth is waiting: {why}"))).wrap());
+                ui.add(egui::Label::new(weak(format!("Bluetooth: {why}"))).wrap());
             }
         }
     }
@@ -1177,13 +1209,13 @@ impl App {
 
             if cam.has_control(code::AEL_BUTTON) {
                 let locked = cam.value(code::AEL_INDICATION) == Some(2);
-                self.lock_toggle(ui, "Hold exposure (AEL)", locked, code::AEL_BUTTON);
+                self.lock_toggle(ui, "AE lock (AEL)", locked, code::AEL_BUTTON);
             }
             // Flash exposure lock only means something with a flash that fires.
             let flash_on = cam.value(code::FLASH_MODE).is_some_and(|v| v != 2);
             if cam.has_control(code::FEL_BUTTON) && flash_on && !cam.mode.contains("ovie") {
                 let locked = cam.value(code::FEL_INDICATION) == Some(2);
-                self.lock_toggle(ui, "Hold flash level (FEL)", locked, code::FEL_BUTTON);
+                self.lock_toggle(ui, "Flash lock (FEL)", locked, code::FEL_BUTTON);
             }
 
             if bt.state != BtState::Off {
@@ -1197,8 +1229,7 @@ impl App {
                     let (response, hold) =
                         hold_button(ui, bt.ready(), wide_button("C1", 64.0, 30.0));
                     response.on_hover_text(
-                        "Presses the camera's C1 button: whatever you assigned to it in MENU \
-                         \u{203a} Custom Key.",
+                        "Camera C1 button, as assigned in MENU \u{203a} Custom Key.",
                     );
                     if matches!(hold, Hold::Pressed | Hold::Released) {
                         self.bt
@@ -1206,7 +1237,7 @@ impl App {
                     }
                     let (response, hold) =
                         hold_button(ui, bt.ready(), wide_button("AF-ON", 64.0, 30.0));
-                    response.on_hover_text("Holds the AF-ON function.");
+                    response.on_hover_text("AF-ON button.");
                     if matches!(hold, Hold::Pressed | Hold::Released) {
                         self.bt
                             .send(BtCommand::Button(BtButton::AfOn, hold == Hold::Pressed));
@@ -1224,8 +1255,7 @@ impl App {
             if presets.is_empty() {
                 ui.add(
                     egui::Label::new(weak(
-                        "Save the current look (exposure, colour, focus settings) and bring \
-                         it back with one click.",
+                        "Stores the current exposure, colour and focus settings for recall.",
                     ))
                     .wrap(),
                 );
@@ -1249,19 +1279,19 @@ impl App {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui
                             .add(egui::Button::new(weak("file")).frame(false))
-                            .on_hover_text("Save this preset as a file in the presets folder")
+                            .on_hover_text("Export to the presets folder")
                             .clicked()
                         {
                             match self.store.export_preset(&preset.name) {
                                 Ok(path) => {
-                                    self.toast(format!("Saved to {}", path.display()), false)
+                                    self.toast(format!("Exported to {}.", path.display()), false)
                                 }
                                 Err(e) => self.toast(e, true),
                             }
                         }
                         if ui
                             .add(egui::Button::new(weak("\u{d7}")).frame(false))
-                            .on_hover_text("Delete this preset")
+                            .on_hover_text("Delete")
                             .clicked()
                         {
                             if let Err(e) = self.store.delete_preset(&preset.name) {
@@ -1277,7 +1307,7 @@ impl App {
                     .with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let save = ui.add_enabled(
                             cam.connected && !name.is_empty(),
-                            egui::Button::new("Save current"),
+                            egui::Button::new("Save"),
                         );
                         ui.add(
                             egui::TextEdit::singleline(&mut self.preset_name)
@@ -1292,16 +1322,16 @@ impl App {
                 }
             });
             if ui
-                .add(egui::Button::new(weak("Load preset files").small()).frame(false))
+                .add(egui::Button::new(weak("Import preset files").small()).frame(false))
                 .on_hover_text(format!(
-                    "Reads every preset file in {}",
+                    "Imports all preset files in {}",
                     self.store.presets_dir().display()
                 ))
                 .clicked()
             {
                 match self.store.import_presets() {
-                    Ok(0) => self.toast("No preset files found in the presets folder.", false),
-                    Ok(n) => self.toast(format!("{n} preset file(s) loaded."), false),
+                    Ok(0) => self.toast("No preset files found.", false),
+                    Ok(n) => self.toast(format!("{n} preset file(s) imported."), false),
                     Err(e) => self.toast(e, true),
                 }
             }
@@ -1311,60 +1341,52 @@ impl App {
     // ---------------------------------------------------- stills and more
 
     fn more_settings(&mut self, ui: &mut Ui, cam: &Snapshot) {
-        section(ui, "Stills and flash", |ui| {
+        folding_section(ui, "Photo and recording", |ui| {
             self.told.clear();
-            egui::CollapsingHeader::new("Photo settings")
-                .id_salt("stills")
-                .show(ui, |ui| {
-                    for code in [
-                        code::FILE_FORMAT,
-                        code::COMPRESSION,
-                        code::JPEG_QUALITY,
-                        code::IMAGE_SIZE,
-                        code::ASPECT_RATIO,
-                        code::DRIVE_MODE,
-                        code::SAVE_DESTINATION,
-                        code::FLASH_MODE,
-                        code::FLASH_COMP,
-                        code::RED_EYE,
-                        code::WIRELESS_FLASH,
-                        code::INTERVAL_REC,
-                        code::MOVIE_FORMAT,
-                        code::MOVIE_SETTING,
-                    ] {
-                        self.setting_row(ui, cam, code);
-                    }
-                });
+            for code in [
+                code::FILE_FORMAT,
+                code::COMPRESSION,
+                code::JPEG_QUALITY,
+                code::IMAGE_SIZE,
+                code::ASPECT_RATIO,
+                code::DRIVE_MODE,
+                code::SAVE_DESTINATION,
+                code::FLASH_MODE,
+                code::FLASH_COMP,
+                code::RED_EYE,
+                code::WIRELESS_FLASH,
+                code::INTERVAL_REC,
+                code::MOVIE_FORMAT,
+                code::MOVIE_SETTING,
+            ] {
+                self.setting_row(ui, cam, code);
+            }
         });
     }
 
     fn everything(&mut self, ui: &mut Ui, cam: &Snapshot) {
-        section(ui, "Camera status", |ui| {
-            egui::CollapsingHeader::new("Everything the camera reports")
-                .id_salt("everything")
+        folding_section(ui, "All properties", |ui| {
+            egui::Grid::new("all-props")
+                .num_columns(2)
+                .spacing([12.0, 4.0])
+                .striped(true)
                 .show(ui, |ui| {
-                    egui::Grid::new("all-props")
-                        .num_columns(2)
-                        .spacing([12.0, 4.0])
-                        .striped(true)
-                        .show(ui, |ui| {
-                            for prop in &cam.properties {
-                                let group = match prop.view.group {
-                                    Group::Other => weak(&prop.view.name).italics(),
-                                    _ => weak(&prop.view.name),
-                                };
-                                ui.label(group.small());
-                                let mut text = RichText::new(&prop.view.text).small();
-                                if prop.locked.is_some() {
-                                    text = text.color(WEAK);
-                                }
-                                let value = ui.label(text);
-                                if let Some(why) = &prop.locked {
-                                    value.on_hover_text(why);
-                                }
-                                ui.end_row();
-                            }
-                        });
+                    for prop in &cam.properties {
+                        let name = match prop.view.group {
+                            Group::Other => weak(&prop.view.name).italics(),
+                            _ => weak(&prop.view.name),
+                        };
+                        ui.label(name.small());
+                        let mut text = RichText::new(&prop.view.text).small();
+                        if prop.locked.is_some() {
+                            text = text.color(WEAK);
+                        }
+                        let value = ui.label(text);
+                        if let Some(why) = &prop.locked {
+                            value.on_hover_text(why);
+                        }
+                        ui.end_row();
+                    }
                 });
         });
     }
@@ -1399,14 +1421,11 @@ impl App {
                         ui.spacing_mut().item_spacing.y = 8.0;
                         ui.label(weak("CONNECTION").small().strong());
                         let mut auto = settings.auto_connect;
-                        if ui
-                            .checkbox(&mut auto, "Connect to the camera automatically")
-                            .changed()
-                        {
+                        if ui.checkbox(&mut auto, "Connect automatically").changed() {
                             self.save_settings(|s| s.auto_connect = auto);
                         }
                         ui.horizontal(|ui| {
-                            ui.label("Refresh settings every");
+                            ui.label("Refresh interval");
                             egui::ComboBox::from_id_salt("poll")
                                 .selected_text(format!("{:.1} s", settings.poll_ms as f32 / 1000.0))
                                 .show_ui(ui, |ui| {
@@ -1426,36 +1445,41 @@ impl App {
                                 if ui.button("Disconnect").clicked() {
                                     self.cam.send(Command::Disconnect);
                                 }
-                            } else if ui.button("Connect now").clicked() {
+                            } else if ui.button("Connect").clicked() {
                                 self.cam.send(Command::Connect(None));
                             }
                         });
 
                         ui.separator();
-                        ui.label(weak("BLUETOOTH (EXTENDED MODE)").small().strong());
+                        ui.label(weak("BLUETOOTH").small().strong());
                         ui.add(
                             egui::Label::new(weak(
-                                "USB stays the main link. Bluetooth adds what the camera's USB \
-                             mode lacks, such as zoom on the a6100 and the C1 button, and \
-                             works without a cable.",
+                                "Adds zoom, held manual focus, C1 and AF-ON. USB remains the \
+                                 primary link.",
                             ))
                             .wrap(),
                         );
                         let mut on = settings.bluetooth;
-                        if ui.checkbox(&mut on, "Use Bluetooth").changed() {
+                        let available = ble::SUPPORTED || self.demo;
+                        if ui
+                            .add_enabled(
+                                available,
+                                egui::Checkbox::new(&mut on, "Enable Bluetooth"),
+                            )
+                            .changed()
+                        {
                             self.save_settings(|s| s.bluetooth = on);
                         }
-                        if settings.bluetooth {
+                        if !available {
+                            ui.label(weak("Available on Windows only.").small());
+                        } else if settings.bluetooth {
                             self.bluetooth_setup(ui, &settings, bt);
                         }
 
                         ui.separator();
                         ui.label(weak("WINDOW").small().strong());
                         let mut top = settings.always_on_top;
-                        if ui
-                            .checkbox(&mut top, "Keep the window above other windows")
-                            .changed()
-                        {
+                        if ui.checkbox(&mut top, "Always on top").changed() {
                             self.save_settings(|s| s.always_on_top = top);
                             ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(if top {
                                 egui::WindowLevel::AlwaysOnTop
@@ -1464,14 +1488,14 @@ impl App {
                             }));
                         }
                         if !settings.dismissed.is_empty()
-                            && ui.button("Show hidden tips again").clicked()
+                            && ui.button("Restore dismissed tips").clicked()
                         {
                             self.save_settings(|s| s.dismissed.clear());
                         }
 
                         ui.separator();
                         ui.label(weak("PHOTOS").small().strong());
-                        ui.label("Save photos handed over by the camera to");
+                        ui.label("Folder for transferred photos");
                         let edit = ui.add(
                             egui::TextEdit::singleline(&mut self.capture_dir)
                                 .hint_text(settings.capture_dir().display().to_string())
@@ -1490,8 +1514,8 @@ impl App {
                         if ui
                             .button("Copy camera report")
                             .on_hover_text(
-                                "Copies what the camera reports about itself, for a bug report. \
-                             It holds no serial number or personal data.",
+                                "Copies the camera's reported state for a bug report. Contains \
+                                 no serial number.",
                             )
                             .clicked()
                         {
@@ -1499,11 +1523,8 @@ impl App {
                         }
                         ui.add(
                             egui::Label::new(
-                                weak(format!(
-                                    "Settings are kept in {} and nowhere else.",
-                                    self.store.path().display()
-                                ))
-                                .small(),
+                                weak(format!("Settings file: {}", self.store.path().display()))
+                                    .small(),
                             )
                             .wrap(),
                         );
@@ -1529,7 +1550,7 @@ impl App {
                 ));
                 if ui
                     .button("Forget")
-                    .on_hover_text("Removes the pairing so you can pair again.")
+                    .on_hover_text("Removes the pairing.")
                     .clicked()
                 {
                     self.bt.send(BtCommand::Forget(address));
@@ -1542,13 +1563,12 @@ impl App {
             return;
         }
 
-        ui.label("Pair once, on the camera:");
+        ui.label("Pairing, required once:");
         for (n, step) in [
             "MENU \u{203a} Network \u{203a} Bluetooth Settings \u{203a} Bluetooth Function: On",
             "MENU \u{203a} Network \u{203a} Bluetooth Rmt Ctrl: On",
-            "MENU \u{203a} Network \u{203a} Bluetooth Settings \u{203a} Pairing, and leave \
-             that screen open",
-            "Search below and choose Pair. Confirm on the camera if it asks.",
+            "MENU \u{203a} Network \u{203a} Bluetooth Settings \u{203a} Pairing (keep the screen open)",
+            "Search for cameras, then Pair. Confirm on the camera if prompted.",
         ]
         .iter()
         .enumerate()
@@ -1561,8 +1581,8 @@ impl App {
         ui.add(
             egui::Label::new(
                 weak(
-                    "While Bluetooth Rmt Ctrl is on, the camera cannot link to a phone for \
-                     location data, and it will not sleep.",
+                    "With Bluetooth Rmt Ctrl on, the camera does not enter power save and \
+                     cannot use the phone location link.",
                 )
                 .small(),
             )
@@ -1583,8 +1603,8 @@ impl App {
         if bt.scan_empty {
             ui.add(
                 egui::Label::new(weak(
-                    "No Sony camera found. Check that this computer's Bluetooth is on and \
-                     the camera is on its pairing screen.",
+                    "No camera found. Check that Bluetooth is on and the camera shows its \
+                     Pairing screen.",
                 ))
                 .wrap(),
             );
@@ -1593,7 +1613,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(&found.name);
                 if !found.advert.pairing_open {
-                    ui.label(weak("not on its pairing screen").small());
+                    ui.label(weak("Pairing screen not open").small());
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button("Pair").clicked() {

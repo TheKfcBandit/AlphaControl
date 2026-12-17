@@ -112,21 +112,18 @@ pub fn diagnose() -> String {
             Err(e) => out.push_str(&format!("  could not list: {e}\n")),
         }
     }
-    out.push_str("\nWhat this means: ");
+    out.push_str("\nResult: ");
     out.push_str(if sony_usb == 0 && sony_wpd == 0 {
-        "the computer does not see a Sony camera on USB at all. In PC Remote mode an \
-         a6100 shows up as 054c:0d14. Check that the cable \
-         carries data (many USB cables only charge), that MENU > Network > Ctrl w/ \
-         Smartphone is Off, and switch the camera off and on after changing USB \
-         Connection to PC Remote. The camera's screen shows a USB or PC Remote icon \
-         when a computer is talking to it."
+        "no Sony camera on USB. A camera in PC Remote mode is listed with vendor id 054c \
+         and a still image interface. Check: data-capable cable; MENU > Network > Ctrl w/ \
+         Smartphone set to Off; power cycle after setting USB Connection to PC Remote; on \
+         Linux, the udev rule."
     } else if cfg!(windows) && sony_wpd == 0 {
-        "the camera is on USB, but Windows has not attached its camera (MTP) driver, \
-         so AlphaControl cannot reach it. The driver name above says what is attached \
-         instead. Please send this output."
+        "the camera is on USB, but the Windows camera (MTP) driver is not attached. The \
+         driver listed above is attached instead. Include this output in a bug report."
     } else {
-        "a Sony device is visible. If AlphaControl still does not connect, close \
-         Imaging Edge Remote and send this output with `alphactl dump`."
+        "a Sony device is visible. If the connection still fails, close Imaging Edge \
+         Remote and include this output and `alphactl dump` in a bug report."
     });
     out.push('\n');
     out

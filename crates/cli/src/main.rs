@@ -180,7 +180,7 @@ fn run(args: &[String], demo: bool) -> Result<()> {
             let dir = PathBuf::from(arg(1).unwrap_or("."));
             let saved = camera.capture_still(&dir)?;
             if saved.is_empty() {
-                println!("Shutter released. The picture is on the camera's card.");
+                println!("Photo saved to the memory card.");
             }
             for path in saved {
                 println!("Saved {}", path.display());
