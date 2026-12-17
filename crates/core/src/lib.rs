@@ -63,7 +63,21 @@ pub fn diagnose() -> String {
     out.push_str("Sony USB devices:\n");
     match usb::describe_sony_devices() {
         Ok(devices) => {
-            sony_usb = devices.len();
+            // Sony also makes keyboards, controllers and audio gear; a device
+            // that is only a HID or audio device is not the camera.
+            sony_usb = devices
+                .iter()
+                .filter(|d| {
+                    !["interfaces [03/", "interfaces [01/", "driver HidUsb"]
+                        .iter()
+                        .any(|other| d.contains(other))
+                })
+                .count();
+            if sony_usb < devices.len() {
+                out.push_str(
+                    "  (HID and audio devices above are other Sony gadgets, not the camera)\n",
+                );
+            }
             for d in &devices {
                 out.push_str(&format!("  {d}\n"));
             }
@@ -100,7 +114,8 @@ pub fn diagnose() -> String {
     }
     out.push_str("\nWhat this means: ");
     out.push_str(if sony_usb == 0 && sony_wpd == 0 {
-        "the computer does not see a Sony device on USB at all. Check that the cable \
+        "the computer does not see a Sony camera on USB at all. In PC Remote mode an \
+         a6100 shows up as 054c:0d14. Check that the cable \
          carries data (many USB cables only charge), that MENU > Network > Ctrl w/ \
          Smartphone is Off, and switch the camera off and on after changing USB \
          Connection to PC Remote. The camera's screen shows a USB or PC Remote icon \
