@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use alphacontrol_core::ble::{self, Button, Jog};
 use alphacontrol_core::props::{self, Group, PropertyView};
-use alphacontrol_core::{advice, describe, Error, Result, SonyCamera, DEMO_ID};
+use alphacontrol_core::{DEMO_ID, Error, Result, SonyCamera, advice, describe};
 
 const USAGE: &str = "\
 alphactl - control a Sony Alpha camera in PC Remote mode, without live view
@@ -201,7 +201,7 @@ fn run(args: &[String], demo: bool) -> Result<()> {
                 other => {
                     return Err(Error::Unsupported(format!(
                         "\"{other}\" is not a zoom direction; use in or out"
-                    )))
+                    )));
                 }
             };
             let hold = millis(arg(2))?;

@@ -11,10 +11,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use alphacontrol_core::advice::{self, Facts, Notice};
-use alphacontrol_core::props::{self, code, Group};
-use alphacontrol_core::{describe, Error, PropertyView, SonyCamera};
+use alphacontrol_core::props::{self, Group, code};
+use alphacontrol_core::{Error, PropertyView, SonyCamera, describe};
 
-use crate::store::{Preset, PresetValue, PRESET_KEYS};
+use crate::store::{PRESET_KEYS, Preset, PresetValue};
 
 /// Something the window should tell the user, or act on.
 #[derive(Clone, Debug, PartialEq)]
@@ -282,15 +282,15 @@ impl State {
         };
         let result = operation(camera);
         self.next_poll = Instant::now() + self.poll;
-        if let Err(e) = &result {
-            if e.is_disconnect() {
-                log::warn!("lost the camera: {e}");
-                self.camera = None;
-                self.zoom_until = None;
-                self.error = Some(e.to_string());
-                // Give the camera a moment before trying again.
-                self.last_attempt = Some(Instant::now());
-            }
+        if let Err(e) = &result
+            && e.is_disconnect()
+        {
+            log::warn!("lost the camera: {e}");
+            self.camera = None;
+            self.zoom_until = None;
+            self.error = Some(e.to_string());
+            // Give the camera a moment before trying again.
+            self.last_attempt = Some(Instant::now());
         }
         self.publish();
         result.map_err(|e| e.to_string())
@@ -582,8 +582,8 @@ fn report(camera: &mut SonyCamera) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alphacontrol_core::sony::Timing;
     use alphacontrol_core::DEMO_ID;
+    use alphacontrol_core::sony::Timing;
 
     fn demo_camera() -> SonyCamera {
         let mut camera = alphacontrol_core::open(DEMO_ID).unwrap();
@@ -669,18 +669,22 @@ mod tests {
         let snapshot = snapshot_of(&camera, true);
         assert_eq!(snapshot.mode, "Movie (M)");
         let kelvin = snapshot.prop(code::COLOR_TEMP).unwrap();
-        assert!(kelvin
-            .locked
-            .as_deref()
-            .unwrap()
-            .contains("Colour temperature"));
+        assert!(
+            kelvin
+                .locked
+                .as_deref()
+                .unwrap()
+                .contains("Colour temperature")
+        );
         assert_eq!(snapshot.prop(code::ISO).unwrap().locked, None);
         // The a6100 cannot zoom over USB, and says so.
         assert!(!snapshot.usb_zoom());
-        assert!(snapshot
-            .zoom_problem
-            .unwrap()
-            .contains("no USB zoom command"));
+        assert!(
+            snapshot
+                .zoom_problem
+                .unwrap()
+                .contains("no USB zoom command")
+        );
     }
 
     fn wait_for(worker: &Worker, done: impl Fn(&Snapshot) -> bool) -> Snapshot {
@@ -717,10 +721,12 @@ mod tests {
         assert!(snapshot.demo);
         assert_eq!(snapshot.model, "ILCE-6100");
         assert!(snapshot.has_control(code::MOVIE_BUTTON));
-        assert!(snapshot
-            .properties
-            .iter()
-            .all(|p| p.view.group != Group::Control));
+        assert!(
+            snapshot
+                .properties
+                .iter()
+                .all(|p| p.view.group != Group::Control)
+        );
 
         worker.send(Command::Set {
             code: code::DRO,

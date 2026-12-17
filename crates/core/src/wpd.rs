@@ -8,15 +8,14 @@
 
 use std::sync::OnceLock;
 
-use windows::core::{Interface, GUID, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Devices::PortableDevices::{
     IPortableDevice, IPortableDeviceManager, IPortableDevicePropVariantCollection,
     IPortableDeviceValues, PortableDeviceFTM, PortableDeviceManager,
     PortableDevicePropVariantCollection, PortableDeviceValues, WPD_CLIENT_MAJOR_VERSION,
     WPD_CLIENT_MINOR_VERSION, WPD_CLIENT_NAME, WPD_CLIENT_REVISION,
-    WPD_COMMAND_MTP_EXT_END_DATA_TRANSFER, WPD_COMMAND_MTP_EXT_EXECUTE_COMMAND_WITHOUT_DATA_PHASE,
-    WPD_COMMAND_MTP_EXT_EXECUTE_COMMAND_WITH_DATA_TO_READ,
-    WPD_COMMAND_MTP_EXT_EXECUTE_COMMAND_WITH_DATA_TO_WRITE, WPD_COMMAND_MTP_EXT_READ_DATA,
+    WPD_COMMAND_MTP_EXT_END_DATA_TRANSFER, WPD_COMMAND_MTP_EXT_EXECUTE_COMMAND_WITH_DATA_TO_READ,
+    WPD_COMMAND_MTP_EXT_EXECUTE_COMMAND_WITH_DATA_TO_WRITE,
+    WPD_COMMAND_MTP_EXT_EXECUTE_COMMAND_WITHOUT_DATA_PHASE, WPD_COMMAND_MTP_EXT_READ_DATA,
     WPD_COMMAND_MTP_EXT_WRITE_DATA, WPD_PROPERTY_COMMON_COMMAND_CATEGORY,
     WPD_PROPERTY_COMMON_COMMAND_ID, WPD_PROPERTY_COMMON_HRESULT,
     WPD_PROPERTY_MTP_EXT_OPERATION_CODE, WPD_PROPERTY_MTP_EXT_OPERATION_PARAMS,
@@ -29,8 +28,9 @@ use windows::Win32::Devices::PortableDevices::{
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoIncrementMTAUsage, CoTaskMemFree, CLSCTX_INPROC_SERVER,
+    CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage, CoTaskMemFree,
 };
+use windows::core::{GUID, HSTRING, Interface, PCWSTR, PWSTR};
 
 use crate::error::{Error, Result};
 use crate::ptp::{DataPhase, Response, Transport};
@@ -71,12 +71,14 @@ fn create<T: Interface>(class: &GUID) -> Result<T> {
 
 /// Take ownership of a COM-allocated string.
 unsafe fn take_string(s: PWSTR) -> String {
-    if s.is_null() {
-        return String::new();
+    unsafe {
+        if s.is_null() {
+            return String::new();
+        }
+        let text = s.to_string().unwrap_or_default();
+        CoTaskMemFree(Some(s.0 as *const _));
+        text
     }
-    let text = s.to_string().unwrap_or_default();
-    CoTaskMemFree(Some(s.0 as *const _));
-    text
 }
 
 fn friendly_name(manager: &IPortableDeviceManager, id: PCWSTR) -> Option<String> {

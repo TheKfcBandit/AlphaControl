@@ -8,7 +8,7 @@ use nusb::transfer::{Buffer, Bulk, In, Out};
 use nusb::{Endpoint, MaybeFuture};
 
 use crate::error::{Error, Result};
-use crate::ptp::{self, rc, DataPhase, Response, Transport};
+use crate::ptp::{self, DataPhase, Response, Transport, rc};
 
 pub const SONY_VENDOR_ID: u16 = 0x054C;
 const CLASS_STILL_IMAGE: u8 = 0x06;

@@ -6,11 +6,11 @@
 
 use std::sync::{Arc, Mutex};
 
-use crate::codec::{dt, Reader, Value, Writer};
+use crate::codec::{Reader, Value, Writer, dt};
 use crate::error::Result;
-use crate::props::{code, shutter_raw, F_NUMBERS, ISO_AUTO, SHUTTER_SPEEDS};
-use crate::ptp::{self, rc, DataPhase, Response, Transport};
-use crate::sony::{op, Form, VENDOR_SONY};
+use crate::props::{F_NUMBERS, ISO_AUTO, SHUTTER_SPEEDS, code, shutter_raw};
+use crate::ptp::{self, DataPhase, Response, Transport, rc};
+use crate::sony::{Form, VENDOR_SONY, op};
 
 const RC_NOT_SUPPORTED: u16 = 0x2005;
 const RC_INVALID_HANDLE: u16 = 0x2009;
@@ -421,7 +421,7 @@ impl State {
     /// Grey settings out the way the camera does: by shooting mode and by
     /// what other settings are on.
     fn apply_mode_rules(&mut self) {
-        use crate::advice::{classify, Exposure::*};
+        use crate::advice::{Exposure::*, classify};
         let mode = classify(self.value(code::EXPOSURE_PROGRAM));
         let pasm = matches!(mode.exposure, Program | Aperture | Shutter | Manual);
         let movie = mode.is_movie();

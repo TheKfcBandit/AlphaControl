@@ -6,7 +6,6 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use windows::core::GUID;
 use windows::Devices::Bluetooth::Advertisement::{
     BluetoothLEAdvertisementReceivedEventArgs, BluetoothLEAdvertisementWatcher,
     BluetoothLEScanningMode,
@@ -24,10 +23,11 @@ use windows::Devices::Enumeration::{
 };
 use windows::Foundation::TypedEventHandler;
 use windows::Storage::Streams::{DataReader, DataWriter, IBuffer};
+use windows::core::GUID;
 
 use super::{
-    parse_advert, refused, Found, Link, COMMAND_UUID, ERROR_REMOTE_REFUSED, SERVICE_UUID,
-    SONY_COMPANY_ID, STATUS_UUID,
+    COMMAND_UUID, ERROR_REMOTE_REFUSED, Found, Link, SERVICE_UUID, SONY_COMPANY_ID, STATUS_UUID,
+    parse_advert, refused,
 };
 use crate::{Error, Result};
 

@@ -14,7 +14,7 @@ pub mod usb;
 pub mod wpd;
 
 pub use error::{Error, Result};
-pub use props::{describe, PropertyView};
+pub use props::{PropertyView, describe};
 pub use sony::{SetOutcome, SonyCamera};
 
 /// A camera we could connect to.

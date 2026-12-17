@@ -136,10 +136,10 @@ fn can_write_in(dir: &Path) -> bool {
 }
 
 fn user_config_dir() -> PathBuf {
-    if cfg!(target_os = "macos") {
-        if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home).join("Library/Application Support/AlphaControl");
-        }
+    if cfg!(target_os = "macos")
+        && let Some(home) = std::env::var_os("HOME")
+    {
+        return PathBuf::from(home).join("Library/Application Support/AlphaControl");
     }
     let config = std::env::var_os("APPDATA")
         .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
@@ -157,10 +157,10 @@ fn user_config_dir() -> PathBuf {
 /// it. A portable copy in a folder it cannot write to falls back to the
 /// same place.
 pub fn path_for(exe_dir: Option<&Path>, mode: Mode) -> PathBuf {
-    if let (Some(dir), Mode::Portable) = (exe_dir, mode) {
-        if dir.join(FILE_NAME).exists() || can_write_in(dir) {
-            return dir.join(FILE_NAME);
-        }
+    if let (Some(dir), Mode::Portable) = (exe_dir, mode)
+        && (dir.join(FILE_NAME).exists() || can_write_in(dir))
+    {
+        return dir.join(FILE_NAME);
     }
     user_config_dir().join(FILE_NAME)
 }

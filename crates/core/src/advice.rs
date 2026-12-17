@@ -380,7 +380,7 @@ pub fn usb_zoom_problem(has_zoom_control: bool, facts: Facts<'_>) -> Option<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codec::{dt, Value};
+    use crate::codec::{Value, dt};
     use crate::sony::Form;
 
     fn prop(code: u16, value: i64) -> PropDesc {
@@ -463,13 +463,17 @@ mod tests {
 
     #[test]
     fn zoom_over_usb_explains_what_is_missing() {
-        assert!(usb_zoom_problem(false, Facts(&[]))
-            .unwrap()
-            .contains("no USB zoom command"));
+        assert!(
+            usb_zoom_problem(false, Facts(&[]))
+                .unwrap()
+                .contains("no USB zoom command")
+        );
         let off = [prop(code::ZOOM_ENABLED, 0), prop(code::ZOOM_SETTING, 1)];
-        assert!(usb_zoom_problem(true, Facts(&off))
-            .unwrap()
-            .contains("power zoom lens"));
+        assert!(
+            usb_zoom_problem(true, Facts(&off))
+                .unwrap()
+                .contains("power zoom lens")
+        );
         let on = [prop(code::ZOOM_ENABLED, 1)];
         assert_eq!(usb_zoom_problem(true, Facts(&on)), None);
     }

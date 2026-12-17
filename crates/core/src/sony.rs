@@ -11,10 +11,10 @@ use std::time::{Duration, Instant};
 
 use log::{debug, warn};
 
-use crate::codec::{dt, encode_int, Reader, Value};
+use crate::codec::{Reader, Value, dt, encode_int};
 use crate::error::{Error, Result};
-use crate::props::{self, code, SetMethod, StepOrder};
-use crate::ptp::{self, expect_ok, DataPhase, DeviceInfo, ObjectInfo, Transport};
+use crate::props::{self, SetMethod, StepOrder, code};
+use crate::ptp::{self, DataPhase, DeviceInfo, ObjectInfo, Transport, expect_ok};
 
 pub mod op {
     pub const SDIO_CONNECT: u16 = 0x9201;
@@ -285,13 +285,13 @@ impl SonyCamera {
 
         // Bodies that have a "settings priority" switch only obey the
         // computer once it is set to 1. The a6100 does not have it.
-        if camera.supported.contains(&code::PRIORITY_MODE) {
-            if let Err(e) = camera.set_direct(code::PRIORITY_MODE, dt::UINT8, 1) {
-                if e.is_disconnect() {
-                    return Err(e);
-                }
-                debug!("could not take settings priority: {e}");
+        if camera.supported.contains(&code::PRIORITY_MODE)
+            && let Err(e) = camera.set_direct(code::PRIORITY_MODE, dt::UINT8, 1)
+        {
+            if e.is_disconnect() {
+                return Err(e);
             }
+            debug!("could not take settings priority: {e}");
         }
         camera.refresh()?;
         Ok(camera)

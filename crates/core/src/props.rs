@@ -8,7 +8,7 @@
 use serde::Serialize;
 
 use crate::codec::dt;
-use crate::sony::{Form, PropDesc, PROTOCOL_V3};
+use crate::sony::{Form, PROTOCOL_V3, PropDesc};
 
 pub mod code {
     pub const COMPRESSION: u16 = 0x5004;

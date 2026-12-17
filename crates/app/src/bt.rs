@@ -143,12 +143,12 @@ impl State {
     }
 
     fn housekeeping(&mut self) {
-        if let Some((jog, until)) = self.held {
-            if Instant::now() >= until {
-                self.held = None;
-                if let Some(remote) = self.remote.as_mut() {
-                    let _ = remote.stop(jog);
-                }
+        if let Some((jog, until)) = self.held
+            && Instant::now() >= until
+        {
+            self.held = None;
+            if let Some(remote) = self.remote.as_mut() {
+                let _ = remote.stop(jog);
             }
         }
         if let Some(remote) = self.remote.as_mut() {
@@ -296,10 +296,10 @@ impl State {
                     BtState::Off
                 };
                 self.view.name.clear();
-                if !self.demo {
-                    if let Err(e) = ble::forget(address) {
-                        self.note(Note::Error(e.to_string()));
-                    }
+                if !self.demo
+                    && let Err(e) = ble::forget(address)
+                {
+                    self.note(Note::Error(e.to_string()));
                 }
             }
             BtCommand::Click(button) => self.with_remote(|r| r.click(button)),

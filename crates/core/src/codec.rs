@@ -133,7 +133,7 @@ impl<'a> Reader<'a> {
             other => {
                 return Err(Error::Protocol(format!(
                     "unsupported data type 0x{other:04X}"
-                )))
+                )));
             }
         })
     }
@@ -238,7 +238,7 @@ impl Writer {
             _ => {
                 return Err(Error::Protocol(format!(
                     "unsupported data type 0x{datatype:04X}"
-                )))
+                )));
             }
         };
         Ok(())
@@ -263,7 +263,7 @@ impl Writer {
             (t, v) => {
                 return Err(Error::Protocol(format!(
                     "value {v:?} does not match data type 0x{t:04X}"
-                )))
+                )));
             }
         }
         Ok(self)

@@ -1,10 +1,10 @@
 //! End-to-end checks of the control path against the simulated a6100.
 
 use alphacontrol_core::codec::dt;
-use alphacontrol_core::props::{self, code, shutter_raw, ISO_AUTO};
+use alphacontrol_core::props::{self, ISO_AUTO, code, shutter_raw};
 use alphacontrol_core::sim::{SimCamera, SimHandle};
-use alphacontrol_core::sony::{op, SonyCamera, Timing, PROTOCOL_V2};
-use alphacontrol_core::{describe, Error};
+use alphacontrol_core::sony::{PROTOCOL_V2, SonyCamera, Timing, op};
+use alphacontrol_core::{Error, describe};
 
 fn connect() -> (SonyCamera, SimHandle) {
     let (sim, handle) = SimCamera::a6100();
@@ -66,10 +66,12 @@ fn every_property_of_the_real_listing_is_parsed() {
     assert_eq!(view(&camera, code::BATTERY_LEVEL).text, "87%");
 
     // Padding entries in the shooting-mode list are dropped.
-    assert!(view(&camera, code::EXPOSURE_PROGRAM)
-        .options
-        .iter()
-        .all(|o| o.value != 0xFFFF));
+    assert!(
+        view(&camera, code::EXPOSURE_PROGRAM)
+            .options
+            .iter()
+            .all(|o| o.value != 0xFFFF)
+    );
 }
 
 #[test]
@@ -325,7 +327,7 @@ fn read_only_and_button_properties_refuse_values() {
 
 #[test]
 fn the_mode_dial_locks_settings_and_the_advice_says_why() {
-    use alphacontrol_core::advice::{why_locked, Facts};
+    use alphacontrol_core::advice::{Facts, why_locked};
     let (mut camera, sim) = connect();
     assert!(view(&camera, code::SHUTTER_SPEED).enabled);
 
@@ -349,7 +351,7 @@ fn the_mode_dial_locks_settings_and_the_advice_says_why() {
 
 #[test]
 fn manual_focus_steps_need_manual_focus() {
-    use alphacontrol_core::advice::{why_locked, Facts};
+    use alphacontrol_core::advice::{Facts, why_locked};
     let (mut camera, _sim) = connect();
     assert!(camera.focus_nudge(1).is_err());
     assert!(why_locked(code::FOCUS_NEAR_FAR, Facts(camera.props())).contains("MF"));
@@ -359,7 +361,7 @@ fn manual_focus_steps_need_manual_focus() {
 
 #[test]
 fn the_a6100_has_no_zoom_over_usb() {
-    use alphacontrol_core::advice::{usb_zoom_problem, Facts};
+    use alphacontrol_core::advice::{Facts, usb_zoom_problem};
     let (mut camera, _sim) = connect();
     assert!(!camera.has_control(code::ZOOM_OPERATION));
     assert!(matches!(camera.zoom(1), Err(Error::Unsupported(_))));

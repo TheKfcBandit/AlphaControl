@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use alphacontrol_core::advice::Level;
 use alphacontrol_core::ble::{self, Button as BtButton, Jog};
-use alphacontrol_core::props::{self, code, Group};
+use alphacontrol_core::props::{self, Group, code};
 use alphacontrol_core::{DEMO_ID, DEMO_ZOOM_ID};
 use eframe::egui::{
     self, Align, Color32, CornerRadius, Layout, Margin, Response, RichText, ScrollArea, Sense,
@@ -1030,11 +1030,11 @@ impl App {
                 ui.label(&view.text);
             }
         });
-        if let Some(why) = &prop.locked {
-            if !self.told.contains(why) {
-                lock_note(ui, why);
-                self.told.push(why.clone());
-            }
+        if let Some(why) = &prop.locked
+            && !self.told.contains(why)
+        {
+            lock_note(ui, why);
+            self.told.push(why.clone());
         }
     }
 
@@ -1467,10 +1467,9 @@ impl App {
                             .add(egui::Button::new(weak("\u{d7}")).frame(false))
                             .on_hover_text("Delete")
                             .clicked()
+                            && let Err(e) = self.store.delete_preset(&preset.name)
                         {
-                            if let Err(e) = self.store.delete_preset(&preset.name) {
-                                self.toast(e, true);
-                            }
+                            self.toast(e, true);
                         }
                     });
                 });

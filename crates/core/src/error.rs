@@ -5,7 +5,9 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Error)]
 pub enum Error {
     /// No camera was found on any transport.
-    #[error("no camera found: connect the camera by USB, switch it on, and set MENU > Setup > USB Connection to \"PC Remote\"")]
+    #[error(
+        "no camera found: connect the camera by USB, switch it on, and set MENU > Setup > USB Connection to \"PC Remote\""
+    )]
     NoDevice,
 
     /// The device was found but is not in a mode that accepts remote control.
