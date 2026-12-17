@@ -32,6 +32,9 @@ Milestones in order. Requirement ids (P1, Z1, ...) refer to
 
 ## M2: verified on a real a6100 (next)
 
+Progress: Bluetooth control was confirmed working on a real a6100 on
+2026-12-16. USB has not connected on real hardware yet.
+
 Everything in [HARDWARE-TESTING.md](HARDWARE-TESTING.md). In short:
 
 1. USB: the camera is found, settings read and write, the camera stays cool
