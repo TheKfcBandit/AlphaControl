@@ -24,6 +24,9 @@ pub enum Note {
     PresetCaptured(Preset),
     /// A diagnostics report, ready for the clipboard.
     Report(String),
+    /// A connect-apply-disconnect session ended; this is how the camera
+    /// stood at the end of it.
+    SessionDone(Box<Snapshot>),
     /// Bluetooth paired and connected to this camera.
     BluetoothPaired {
         address: u64,
@@ -103,6 +106,10 @@ pub enum Command {
     CapturePreset(String),
     ApplyPreset(Preset),
     Report,
+    /// Apply on demand: connect, run these, read the settings back and let
+    /// go of the camera again. With the camera already connected it just
+    /// runs them.
+    Session(Vec<Command>),
     Configure {
         auto_connect: bool,
         poll: Duration,
@@ -430,6 +437,35 @@ impl State {
                 };
                 self.note(Note::Report(report));
             }
+            Command::Session(commands) => {
+                let was_connected = self.camera.is_some();
+                if !was_connected {
+                    let result = self.connect(None);
+                    if self.tell(result).is_none() {
+                        self.paused = true;
+                        return;
+                    }
+                }
+                for command in commands {
+                    if self.camera.is_none() {
+                        break;
+                    }
+                    self.handle(command);
+                }
+                if was_connected {
+                    return;
+                }
+                let _ = self.with_camera(|c| c.refresh().map(|_| ()));
+                if let Some(camera) = &self.camera {
+                    let last = snapshot_of(camera, self.demo_id.is_some());
+                    self.note(Note::SessionDone(Box::new(last)));
+                }
+                self.stop_zoom();
+                self.camera = None;
+                self.paused = true;
+                self.error = None;
+                self.publish();
+            }
             Command::Configure { auto_connect, poll } => {
                 self.auto_connect = auto_connect;
                 self.poll = poll;
@@ -589,6 +625,34 @@ mod tests {
         let mut camera = alphacontrol_core::open(DEMO_ID).unwrap();
         camera.timing = Timing::instant();
         camera
+    }
+
+    #[test]
+    fn a_session_connects_applies_reports_and_lets_go() {
+        let (notes_tx, notes) = mpsc::channel();
+        let worker = Worker::start(
+            false,
+            Duration::from_secs(1),
+            Some(DEMO_ID.into()),
+            notes_tx,
+            || {},
+        );
+        worker.send(Command::Session(vec![Command::Set {
+            code: code::ISO,
+            value: 800,
+        }]));
+        let last = loop {
+            match notes.recv_timeout(Duration::from_secs(10)).unwrap() {
+                Note::SessionDone(last) => break last,
+                Note::Error(e) => panic!("{e}"),
+                _ => {}
+            }
+        };
+        assert_eq!(last.prop(code::ISO).unwrap().view.text, "800");
+        assert!(last.connected, "the report describes the camera as it was");
+        // The camera has been let go of, and stays that way.
+        std::thread::sleep(Duration::from_millis(700));
+        assert!(!worker.snapshot().connected);
     }
 
     #[test]

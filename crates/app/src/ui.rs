@@ -56,6 +56,14 @@ pub struct App {
     told: Vec<String>,
     demo: bool,
     updater: Updater,
+    /// Apply on demand: how the camera stood when we last talked to it.
+    cache: Option<Snapshot>,
+    /// Apply on demand: changes waiting for the Apply button, by code.
+    pending: Vec<(u16, i64)>,
+    /// True while drawing the controls from `cache` instead of a live camera.
+    staging: bool,
+    /// A connect-apply-disconnect session is running.
+    applying: bool,
 }
 
 const HOLD_REPEAT: Duration = Duration::from_millis(200);
@@ -74,7 +82,7 @@ impl App {
 
         let ctx = cc.egui_ctx.clone();
         let cam = Worker::start(
-            settings.auto_connect,
+            settings.auto_connect && !settings.apply_on_demand,
             Duration::from_millis(settings.poll_ms),
             demo_id,
             notes_tx.clone(),
@@ -94,6 +102,10 @@ impl App {
             updater.check(true);
         }
         Self {
+            cache: None,
+            pending: Vec::new(),
+            staging: false,
+            applying: false,
             updater,
             cam,
             bt,
@@ -108,6 +120,141 @@ impl App {
             told: Vec::new(),
             demo,
         }
+    }
+
+    /// Change a setting: now, or with the next Apply when applying on demand.
+    fn set_value(&mut self, code: u16, value: i64) {
+        if self.staging {
+            self.pending.retain(|(c, _)| *c != code);
+            let unchanged = self
+                .cache
+                .as_ref()
+                .is_some_and(|c| c.value(code) == Some(value));
+            if !unchanged {
+                self.pending.push((code, value));
+            }
+        } else {
+            self.cam.send(Command::Set { code, value });
+        }
+    }
+
+    /// One notch up or down. When applying on demand there is no camera to
+    /// notch, so move along the list of values the camera gave us.
+    fn nudge(&mut self, view: &props::PropertyView, notches: i8) {
+        if !self.staging {
+            self.cam.send(Command::Nudge {
+                code: view.code,
+                notches,
+            });
+            return;
+        }
+        let Some(at) = view
+            .options
+            .iter()
+            .position(|o| Some(o.value) == view.value)
+        else {
+            return;
+        };
+        let to = (at as i64 + notches as i64).clamp(0, view.options.len() as i64 - 1) as usize;
+        self.set_value(view.code, view.options[to].value);
+    }
+
+    /// Run a camera action. When applying on demand it gets its own short
+    /// connection.
+    fn run(&mut self, command: Command) {
+        if self.staging {
+            self.applying = true;
+            self.cam.send(Command::Session(vec![command]));
+        } else {
+            self.cam.send(command);
+        }
+    }
+
+    /// The cached camera with the waiting changes laid over it. It has no
+    /// USB buttons, so record, photo, focus and zoom fall to Bluetooth.
+    fn staged_view(&self) -> Option<Snapshot> {
+        let mut view = self.cache.clone()?;
+        view.connected = true;
+        view.controls.clear();
+        view.notices.clear();
+        view.zoom_problem =
+            Some("Zoom needs a live link. Applying on demand only uses USB for a moment.".into());
+        for (code, value) in &self.pending {
+            if let Some(prop) = view.properties.iter_mut().find(|p| p.view.code == *code) {
+                prop.view.value = Some(*value);
+                prop.view.text = match prop.view.options.iter().find(|o| o.value == *value) {
+                    Some(option) => option.label.clone(),
+                    None => props::lookup(*code)
+                        .map(|m| props::format_value(m.kind, *value))
+                        .unwrap_or_else(|| value.to_string()),
+                };
+            }
+        }
+        Some(view)
+    }
+
+    /// The bar that replaces a live USB link when applying on demand.
+    fn apply_bar(&mut self, ui: &mut Ui) {
+        theme::banner(theme::TIP_BG).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let waiting: Vec<String> = self
+                .pending
+                .iter()
+                .filter_map(|(code, _)| props::lookup(*code).map(|m| m.name.to_string()))
+                .collect();
+            let text = if self.applying {
+                "Talking to the camera\u{2026}".to_string()
+            } else if self.cache.is_none() {
+                "Apply on demand: USB is only used when you press a button here. Read the \
+                 camera's settings once to start."
+                    .to_string()
+            } else if waiting.is_empty() {
+                "Apply on demand: change settings below, then send them in one go.".to_string()
+            } else {
+                format!("Not sent yet: {}.", waiting.join(", "))
+            };
+            ui.add(egui::Label::new(text).wrap());
+            ui.horizontal(|ui| {
+                let idle = !self.applying;
+                let apply = egui::Button::new(
+                    RichText::new(format!("Apply to camera ({})", self.pending.len())).strong(),
+                );
+                if ui
+                    .add_enabled(idle && !self.pending.is_empty(), apply)
+                    .on_hover_text("Connects over USB, sends the changes, and disconnects again.")
+                    .clicked()
+                {
+                    self.applying = true;
+                    let commands = self
+                        .pending
+                        .iter()
+                        .map(|&(code, value)| Command::Set { code, value })
+                        .collect();
+                    self.cam.send(Command::Session(commands));
+                }
+                if ui
+                    .add_enabled(
+                        idle && !self.pending.is_empty(),
+                        egui::Button::new("Discard"),
+                    )
+                    .clicked()
+                {
+                    self.pending.clear();
+                }
+                if ui
+                    .add_enabled(idle, egui::Button::new("Read from camera"))
+                    .on_hover_text("Connects for a moment to see how the camera is set now.")
+                    .clicked()
+                {
+                    self.applying = true;
+                    self.pending.clear();
+                    self.cam.send(Command::Session(Vec::new()));
+                }
+                if self.applying {
+                    ui.spinner();
+                }
+            });
+        });
     }
 
     fn toast(&mut self, text: impl Into<String>, error: bool) {
@@ -130,7 +277,7 @@ impl App {
         }
         let s = self.store.settings().clone();
         self.cam.send(Command::Configure {
-            auto_connect: s.auto_connect,
+            auto_connect: s.auto_connect && !s.apply_on_demand,
             poll: Duration::from_millis(s.poll_ms),
         });
         self.bt.send(BtCommand::Configure {
@@ -143,7 +290,18 @@ impl App {
         while let Ok(note) = self.notes.try_recv() {
             match note {
                 Note::Info(text) => self.toast(text, false),
-                Note::Error(text) => self.toast(text, true),
+                Note::Error(text) => {
+                    self.applying = false;
+                    self.toast(text, true)
+                }
+                Note::SessionDone(last) => {
+                    if self.applying && !self.pending.is_empty() {
+                        self.toast("Saved to the camera.", false);
+                    }
+                    self.applying = false;
+                    self.pending.clear();
+                    self.cache = Some(*last);
+                }
                 Note::PresetCaptured(preset) => {
                     let name = preset.name.clone();
                     match self.store.save_preset(preset) {
@@ -219,8 +377,16 @@ impl eframe::App for App {
                             .show(ui, |ui| {
                                 ui.spacing_mut().item_spacing.y = 10.0;
                                 self.update_banner(ui);
+                                let on_demand = self.store.settings().apply_on_demand;
+                                if on_demand && !cam.connected {
+                                    self.apply_bar(ui);
+                                }
                                 if cam.connected {
                                     self.connected(ui, &cam, &bt);
+                                } else if let (true, Some(view)) = (on_demand, self.staged_view()) {
+                                    self.staging = true;
+                                    self.connected(ui, &view, &bt);
+                                    self.staging = false;
                                 } else if bt.ready() {
                                     self.bluetooth_only(ui, &cam, &bt);
                                 } else {
@@ -712,10 +878,7 @@ impl App {
                     for option in &view.options {
                         let selected = Some(option.value) == view.value;
                         if ui.selectable_label(selected, &option.label).clicked() {
-                            self.cam.send(Command::Set {
-                                code: view.code,
-                                value: option.value,
-                            });
+                            self.set_value(view.code, option.value);
                             ui.close();
                         }
                     }
@@ -727,10 +890,7 @@ impl App {
                 for (text, notches) in [("\u{2212}", -1i8), ("+", 1)] {
                     let button = wide_button(RichText::new(text).size(18.0), half, 30.0);
                     if ui.add_enabled(enabled, button).clicked() {
-                        self.cam.send(Command::Nudge {
-                            code: view.code,
-                            notches,
-                        });
+                        self.nudge(view, notches);
                     }
                 }
             });
@@ -771,10 +931,7 @@ impl App {
                                 if ui.selectable_label(selected, &option.label).clicked()
                                     && !selected
                                 {
-                                    self.cam.send(Command::Set {
-                                        code,
-                                        value: option.value,
-                                    });
+                                    self.set_value(code, option.value);
                                 }
                             }
                         });
@@ -808,7 +965,7 @@ impl App {
                     if released || clicked {
                         self.dragging.remove(&code);
                         if value != current {
-                            self.cam.send(Command::Set { code, value });
+                            self.set_value(code, value);
                         }
                     }
                 });
@@ -1243,10 +1400,22 @@ impl App {
                         .on_hover_text(summary.join("  \u{b7}  "))
                         .clicked()
                     {
-                        self.cam.send(Command::ApplyPreset(preset.clone()));
+                        self.run(Command::ApplyPreset(preset.clone()));
                     }
                     ui.label(weak(summary.join(" \u{b7} ")).small());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui
+                            .add(egui::Button::new(weak("file")).frame(false))
+                            .on_hover_text("Save this preset as a file in the presets folder")
+                            .clicked()
+                        {
+                            match self.store.export_preset(&preset.name) {
+                                Ok(path) => {
+                                    self.toast(format!("Saved to {}", path.display()), false)
+                                }
+                                Err(e) => self.toast(e, true),
+                            }
+                        }
                         if ui
                             .add(egui::Button::new(weak("\u{d7}")).frame(false))
                             .on_hover_text("Delete this preset")
@@ -1276,9 +1445,23 @@ impl App {
                     })
                     .inner;
                 if save.clicked() {
-                    self.cam.send(Command::CapturePreset(name));
+                    self.run(Command::CapturePreset(name));
                 }
             });
+            if ui
+                .add(egui::Button::new(weak("Load preset files").small()).frame(false))
+                .on_hover_text(format!(
+                    "Reads every preset file in {}",
+                    self.store.presets_dir().display()
+                ))
+                .clicked()
+            {
+                match self.store.import_presets() {
+                    Ok(0) => self.toast("No preset files found in the presets folder.", false),
+                    Ok(n) => self.toast(format!("{n} preset file(s) loaded."), false),
+                    Err(e) => self.toast(e, true),
+                }
+            }
         });
     }
 
@@ -1378,6 +1561,25 @@ impl App {
                             .changed()
                         {
                             self.save_settings(|s| s.auto_connect = auto);
+                        }
+                        let mut on_demand = settings.apply_on_demand;
+                        if ui
+                            .checkbox(&mut on_demand, "Use USB only when I press Apply")
+                            .on_hover_text(
+                                "Changes are collected in the window and sent in one short USB \
+                                 connection. For cameras that blank HDMI while USB is connected.",
+                            )
+                            .changed()
+                        {
+                            self.save_settings(|s| s.apply_on_demand = on_demand);
+                            if on_demand {
+                                if cam.connected {
+                                    self.cache = Some(cam.clone());
+                                }
+                                self.cam.send(Command::Disconnect);
+                            } else {
+                                self.pending.clear();
+                            }
                         }
                         ui.horizontal(|ui| {
                             ui.label("Refresh settings every");

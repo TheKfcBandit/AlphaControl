@@ -35,6 +35,9 @@ pub struct Settings {
     pub zoom_speed: f32,
     /// Tips the user has closed for good.
     pub dismissed: Vec<String>,
+    /// Use USB only when asked: changes are collected in the window and
+    /// sent in one short connection when the user presses Apply.
+    pub apply_on_demand: bool,
     /// Ask GitHub on start whether a newer release exists.
     pub check_updates: bool,
 }
@@ -51,6 +54,7 @@ impl Default for Settings {
             bluetooth_name: String::new(),
             zoom_speed: 0.35,
             dismissed: Vec::new(),
+            apply_on_demand: false,
             check_updates: true,
         }
     }
@@ -228,6 +232,66 @@ impl Store {
         self.save()
     }
 
+    /// Where presets saved as files live: a `presets` folder beside the
+    /// settings file.
+    pub fn presets_dir(&self) -> PathBuf {
+        self.path
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default()
+            .join("presets")
+    }
+
+    /// Write one preset to its own file, to keep, copy or share.
+    pub fn export_preset(&self, name: &str) -> Result<PathBuf, String> {
+        let preset = self
+            .presets()
+            .iter()
+            .find(|p| p.name == name)
+            .ok_or_else(|| format!("There is no preset called \"{name}\"."))?;
+        let dir = self.presets_dir();
+        let safe: String = name
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || " -_".contains(c) {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let path = dir.join(format!("{}.json", safe.trim()));
+        let write = || -> std::io::Result<()> {
+            fs::create_dir_all(&dir)?;
+            fs::write(&path, serde_json::to_vec_pretty(preset).unwrap_or_default())
+        };
+        write().map_err(|e| format!("Could not write {}: {e}", path.display()))?;
+        Ok(path)
+    }
+
+    /// Take in every preset file from the presets folder. A file replaces a
+    /// preset of the same name. Returns how many were read.
+    pub fn import_presets(&mut self) -> Result<usize, String> {
+        let Ok(entries) = fs::read_dir(self.presets_dir()) else {
+            return Ok(0);
+        };
+        let mut count = 0;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let preset = fs::read(&path)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Preset>(&bytes).ok());
+            if let Some(preset) = preset.filter(|p| !p.name.trim().is_empty()) {
+                self.save_preset(preset)?;
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
     pub fn delete_preset(&mut self, name: &str) -> Result<(), String> {
         self.document.presets.retain(|p| p.name != name);
         self.save()
@@ -242,6 +306,29 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("alphacontrol-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir.join(FILE_NAME)
+    }
+
+    #[test]
+    fn a_preset_goes_to_a_file_and_comes_back() {
+        let path = temp_file("preset-file");
+        let mut store = Store::open(path.clone());
+        store
+            .save_preset(Preset {
+                name: "Desk: evening".into(),
+                values: vec![PresetValue {
+                    key: "iso".into(),
+                    value: 800,
+                    label: "800".into(),
+                }],
+            })
+            .unwrap();
+        let file = store.export_preset("Desk: evening").unwrap();
+        assert_eq!(file.file_name().unwrap(), "Desk_ evening.json");
+        store.delete_preset("Desk: evening").unwrap();
+        assert!(store.presets().is_empty());
+        assert_eq!(store.import_presets().unwrap(), 1);
+        assert_eq!(store.presets()[0].values[0].value, 800);
+        let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 
     #[test]

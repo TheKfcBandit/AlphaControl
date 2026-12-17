@@ -105,7 +105,8 @@ AlphaControl uses USB.
 - Hold-to-autofocus, AF/MF hold, manual focus
 - Zoom with adjustable speed
 - Record, take a photo, AE lock, flash lock, C1 and AF-ON
-- Presets: save the current look and bring it back with one click
+- Presets: save the current look and bring it back with one click; keep them
+  as files in a `presets` folder next to the settings
 - Photo settings: quality, size, aspect, drive mode, flash, where stills are saved
 - Everything else the camera reports, under Camera status
 - Follows changes made on the camera itself, reconnects by itself
@@ -119,6 +120,31 @@ stills settings are locked in Movie mode, almost everything is locked in
 Auto. AlphaControl greys such settings out and says under them why, and what
 to change on the camera. It also suggests Movie mode with Manual exposure
 when the dial is somewhere less useful for a webcam.
+
+## Which camera mode to use
+
+Seen on a real a6100: with the dial on **Movie**, the camera blanks its HDMI
+output as soon as a program opens the USB PC Remote connection. Bluetooth
+does not have this effect. So pick one of these:
+
+| Setup | HDMI picture | What you can control |
+| --- | --- | --- |
+| Dial on a stills mode (M, A, S, P), USB connected | expected to stay on; please confirm on your camera | everything |
+| Dial on Movie, Bluetooth only | stays on | zoom, focus, record, photo, C1, AF-ON |
+| Dial on Movie, USB with **apply on demand** | blanks only for the moment a change is sent | everything, sent when you press Apply |
+
+For a stills mode as a webcam: set the still aspect ratio to 16:9 so the
+framing matches video, and use M with ISO Auto or a fixed ISO for a steady
+look. AlphaControl shows all settings in every mode and says which ones the
+current mode locks.
+
+### Apply on demand
+
+Settings > **Use USB only when I press Apply**. The app then stays off USB.
+You change values in the window, and **Apply to camera** connects, sends them,
+reads the result back and disconnects. **Read from camera** does the same
+without changing anything. Presets work the same way: one press, one short
+connection. Record, photo, focus and zoom go over Bluetooth in this mode.
 
 ## Using it
 
