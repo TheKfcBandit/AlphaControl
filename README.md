@@ -204,15 +204,13 @@ Off, try a cable that carries data, and switch the camera off and on.
 
 **The HDMI picture goes black in Movie mode while USB is connected (a6100).**
 Seen on a real a6100: with the mode dial on Movie, the camera stops sending
-its picture over HDMI as long as the USB PC Remote connection is up. This is
-the camera's doing, not something AlphaControl switches. Options:
+its picture over HDMI once AlphaControl opens the USB PC Remote connection.
+This is being investigated (`alphactl experiment hdmi`). Until it is solved:
 
 - Run on Bluetooth only, with the USB cable unplugged. You keep zoom, focus,
   record, photo, C1 and AF-ON. You lose everything that only USB carries:
   changing exposure, white balance, colour, focus mode and area, presets,
   battery level, and the app following changes made on the camera.
-- Set the look once, then unplug. Settings made over USB stay in the camera
-  after the cable is removed.
 - Try a stills mode on the dial (M, A, S or P). Whether HDMI stays on there
   with USB connected has not been tested yet.
 
