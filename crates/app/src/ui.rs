@@ -488,7 +488,7 @@ fn battery_icon(ui: &mut Ui, percent: i64, color: Color32) {
     );
 }
 
-fn chip(ui: &mut Ui, text: &str, color: Color32, hint: &str) {
+fn chip(ui: &mut Ui, text: &str, color: Color32, hint: &str) -> Response {
     let label = egui::Frame::new()
         .fill(color.gamma_multiply(0.16))
         .corner_radius(CornerRadius::same(6))
@@ -497,9 +497,20 @@ fn chip(ui: &mut Ui, text: &str, color: Color32, hint: &str) {
             ui.label(RichText::new(text).small().strong().color(color))
         })
         .response;
-    if !hint.is_empty() {
-        label.on_hover_text(hint);
+    if hint.is_empty() {
+        label
+    } else {
+        label.on_hover_text(hint)
     }
+}
+
+/// A chip that can be clicked.
+fn chip_button(ui: &mut Ui, text: &str, color: Color32, hint: &str) -> bool {
+    let rect = chip(ui, text, color, "").rect;
+    ui.interact(rect, ui.scope_id().with(("chip", text)), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(hint)
+        .clicked()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -550,17 +561,22 @@ impl App {
                 chip(ui, "DEMO", ACCENT, "Simulated camera.");
             }
             if cam.connected {
-                chip(ui, "USB", GOOD, &cam.link);
-            } else {
-                chip(ui, "USB", WEAK, "No camera connected over USB.");
+                let hint = format!("{} Click to disconnect.", cam.link);
+                if chip_button(ui, "USB", GOOD, &hint) {
+                    self.cam.send(Command::Disconnect);
+                }
+            } else if chip_button(ui, "USB", WEAK, "USB not connected. Click to connect.") {
+                self.cam.send(Command::Connect(None));
             }
-            match &bt.state {
-                BtState::Off => {}
-                BtState::Ready => chip(ui, "BT", BLUE, "Bluetooth connected."),
-                BtState::Connecting => chip(ui, "BT\u{2026}", WEAK, "Connecting over Bluetooth."),
-                BtState::NoCamera => chip(ui, "BT", WEAK, "No camera paired."),
-                BtState::Waiting(why) => chip(ui, "BT", WEAK, why),
-            }
+            let _ = match &bt.state {
+                BtState::Off => None,
+                BtState::Ready => Some(chip(ui, "BT", BLUE, "Bluetooth connected.")),
+                BtState::Connecting => {
+                    Some(chip(ui, "BT\u{2026}", WEAK, "Connecting over Bluetooth."))
+                }
+                BtState::NoCamera => Some(chip(ui, "BT", WEAK, "No camera paired.")),
+                BtState::Waiting(why) => Some(chip(ui, "BT", WEAK, why)),
+            };
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.button("Settings").clicked() {
@@ -723,22 +739,24 @@ impl App {
     }
 
     fn bluetooth_only(&mut self, ui: &mut Ui, cam: &Snapshot, bt: &BtSnapshot) {
-        theme::banner(theme::TIP_BG).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.add(
-                egui::Label::new(
-                    "Bluetooth only: zoom, focus, record and shutter. Settings require USB \
-                     (USB Connection: PC Remote).",
-                )
-                .wrap(),
-            );
-        });
-        if let Some(error) = &cam.error {
-            lock_note(ui, error);
-        }
         self.zoom(ui, cam, bt);
         self.focus(ui, cam, bt);
         self.buttons(ui, cam, bt);
+        section(ui, "Camera settings", |ui| {
+            ui.add(
+                egui::Label::new(weak(
+                    "Exposure, colour and other settings require USB. On some cameras, HDMI \
+                     output is off in Movie mode while USB is connected.",
+                ))
+                .wrap(),
+            );
+            if ui.button("Connect USB").clicked() {
+                self.cam.send(Command::Connect(None));
+            }
+            if let Some(error) = &cam.error {
+                lock_note(ui, error);
+            }
+        });
     }
 
     fn disconnected(&mut self, ui: &mut Ui, cam: &Snapshot, bt: &BtSnapshot) {
@@ -747,6 +765,7 @@ impl App {
             for (n, step) in [
                 "Connect the camera by USB and switch it on.",
                 "Camera: MENU \u{203a} Setup \u{203a} USB Connection \u{203a} PC Remote.",
+                "Camera: MENU \u{203a} Network \u{203a} Ctrl w/ Smartphone \u{203a} Off.",
                 "Close Imaging Edge Remote. Only one program can control the camera.",
             ]
             .iter()
@@ -777,8 +796,23 @@ impl App {
                  black while USB is connected.",
             ));
         });
-        if bt.state != BtState::Off {
-            section(ui, "Bluetooth", |ui| self.bluetooth_status(ui, bt));
+        if ble::SUPPORTED || self.demo {
+            section(ui, "Bluetooth", |ui| {
+                if matches!(bt.state, BtState::Off | BtState::NoCamera) {
+                    ui.add(
+                        egui::Label::new(weak(
+                            "Zoom, focus, record and shutter without USB. HDMI output is not \
+                             affected.",
+                        ))
+                        .wrap(),
+                    );
+                    if ui.button("Set up Bluetooth").clicked() {
+                        self.settings_open = true;
+                    }
+                } else {
+                    self.bluetooth_status(ui, bt);
+                }
+            });
         }
     }
 
@@ -1135,10 +1169,7 @@ impl App {
                         self.bluetooth_jog(ui.ctx(), hold, jog, 0.25);
                     }
                 });
-                lock_note(
-                    ui,
-                    "Bluetooth. Requires MF or DMF, with the lens switch on AF.",
-                );
+                lock_note(ui, "Requires MF or DMF, with the lens switch on AF.");
             } else if cam.connected {
                 lock_note(
                     ui,
@@ -1188,7 +1219,7 @@ impl App {
             let speed = self.store.settings().zoom_speed;
             ui.horizontal(|ui| {
                 let width = (ui.available_width() - 8.0) / 2.0;
-                for (text, direction) in [("\u{25c0}  W  Wide", -1i8), ("Tele  T  \u{25b6}", 1)] {
+                for (text, direction) in [("\u{25c0}  Wide", -1i8), ("Tele  \u{25b6}", 1)] {
                     let button = wide_button(RichText::new(text).strong(), width, 40.0);
                     let (response, hold) = hold_button(ui, via != Via::Nothing, button);
                     response.on_hover_text("Hold to zoom.");
@@ -1375,12 +1406,15 @@ impl App {
                         self.bt
                             .send(BtCommand::Button(BtButton::C1, hold == Hold::Pressed));
                     }
-                    let (response, hold) =
-                        hold_button(ui, bt.ready(), wide_button("AF-ON", 64.0, 30.0));
-                    response.on_hover_text("AF-ON button.");
-                    if matches!(hold, Hold::Pressed | Hold::Released) {
-                        self.bt
-                            .send(BtCommand::Button(BtButton::AfOn, hold == Hold::Pressed));
+                    // Without USB, "Autofocus (hold)" above is this button.
+                    if cam.has_control(code::SHUTTER_HALF) {
+                        let (response, hold) =
+                            hold_button(ui, bt.ready(), wide_button("AF-ON", 64.0, 30.0));
+                        response.on_hover_text("AF-ON button.");
+                        if matches!(hold, Hold::Pressed | Hold::Released) {
+                            self.bt
+                                .send(BtCommand::Button(BtButton::AfOn, hold == Hold::Pressed));
+                        }
                     }
                 });
             }

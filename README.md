@@ -193,7 +193,9 @@ returns when the session is closed (**Settings > Disconnect**). It cannot be
 changed from the computer. Options:
 
 - Movie mode with Bluetooth for zoom, focus and record. Connect USB only to
-  change settings.
+  change settings: click the **USB** indicator in the title row to connect
+  and disconnect. Disable **Settings > Connect automatically** so the
+  application does not open a USB session on start.
 - A stills mode (P, A, S, M) with USB connected. See
   [Stills mode over HDMI](docs/CAMERA-SETTINGS.md#stills-mode-over-hdmi) for
   the settings this requires and its limits.

@@ -592,6 +592,15 @@ mod tests {
     }
 
     #[test]
+    fn several_notches_each_count() {
+        let mut camera = demo_camera();
+        let before = camera.nudge(code::EXPOSURE_COMP, 0).unwrap().value;
+        let after = camera.nudge(code::EXPOSURE_COMP, 3).unwrap().value;
+        // Three thirds of a stop, in thousandths.
+        assert_eq!(after - before, 1000);
+    }
+
+    #[test]
     fn a_preset_round_trips_through_the_camera() {
         let mut camera = demo_camera();
         camera.set(code::ISO, 800).unwrap();

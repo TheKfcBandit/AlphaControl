@@ -609,13 +609,17 @@ impl SonyCamera {
         let desc = self.require(code)?.clone();
         let before = desc.int().unwrap_or_default();
         match props::set_method(code, self.protocol) {
+            // One notch per command: a body that steps takes a larger count
+            // as a single notch for some settings (exposure compensation on
+            // the a6100), so counts cannot be trusted.
             SetMethod::Step(_) => {
-                self.step(code, notches)?;
-                let moved = self.wait_until(|c| c.current(code) != Some(before))?;
-                // Several notches arrive one after another: let them finish.
-                if moved && notches.abs() > 1 && !self.timing.settle.is_zero() {
-                    sleep(self.timing.settle);
-                    self.refresh()?;
+                let direction = notches.signum();
+                for _ in 0..notches.unsigned_abs() {
+                    let from = self.current(code);
+                    self.step(code, direction)?;
+                    if !self.wait_until(|c| c.current(code) != from)? {
+                        break; // the end of the scale
+                    }
                 }
                 let value = self.current(code).unwrap_or(before);
                 Ok(SetOutcome {

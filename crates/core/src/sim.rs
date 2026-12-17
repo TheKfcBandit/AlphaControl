@@ -587,6 +587,13 @@ impl State {
     }
 
     fn notch(&mut self, code: u16, notches: i64) {
+        // As on a real a6100: exposure compensation moves one notch per
+        // command, however many were asked for.
+        let notches = if code == code::EXPOSURE_COMP {
+            notches.signum()
+        } else {
+            notches
+        };
         let current = self.value(code);
         let walk = |list: &[i64]| -> i64 {
             let at = list.iter().position(|&v| v == current).unwrap_or(0) as i64;
