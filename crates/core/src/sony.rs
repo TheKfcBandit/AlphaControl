@@ -677,22 +677,6 @@ impl SonyCamera {
         self.current(code::OBJECT_IN_MEMORY).unwrap_or(0) >= 0x8000
     }
 
-    /// EXPERIMENT ONLY, never used by the app: fetch one live view frame and
-    /// throw it away, returning its size. `alphactl experiment hdmi` uses it
-    /// to find out whether the camera keeps its HDMI output alive only while
-    /// a computer asks for live view.
-    pub fn experimental_live_view_frame(&mut self) -> Result<usize> {
-        const HANDLE_LIVE_VIEW: u32 = 0xFFFF_C002;
-        let frame = expect_ok(
-            self.transport.as_mut(),
-            "GetObject (live view)",
-            ptp::op::GET_OBJECT,
-            &[HANDLE_LIVE_VIEW],
-            DataPhase::In,
-        )?;
-        Ok(frame.data.len())
-    }
-
     /// Download the still waiting in the camera's buffer, if there is one.
     /// It is saved into `dir`, or thrown away when `dir` is None. Returns the
     /// saved path.

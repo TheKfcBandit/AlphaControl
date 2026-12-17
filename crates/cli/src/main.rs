@@ -26,7 +26,6 @@ USAGE: alphactl [--demo] <command>
   zoom <in|out> [ms]   zoom over USB (only bodies that offer it; not the a6100)
   watch                print settings as they change, until Ctrl+C
   dump                 raw camera data for bug reports
-  experiment hdmi [s]  guided test: does HDMI depend on live view requests?
 
   bt scan              Sony cameras advertising over Bluetooth
   bt <address> <action> [ms]
@@ -216,7 +215,6 @@ fn run(args: &[String], demo: bool) -> Result<()> {
             std::thread::sleep(hold);
             camera.zoom(0)?;
         }
-        Some("experiment") => experiment(arg(1), arg(2))?,
         Some("bt") => bluetooth(&args[1..])?,
         Some("watch") => {
             let mut camera = connect(demo)?;
@@ -270,51 +268,6 @@ fn run(args: &[String], demo: bool) -> Result<()> {
         }
         _ => println!("{USAGE}"),
     }
-    Ok(())
-}
-
-/// Guided tests on real hardware. Nothing here is used by the app.
-fn experiment(which: Option<&str>, arg: Option<&str>) -> Result<()> {
-    if which != Some("hdmi") {
-        return Err(Error::Unsupported(
-            "experiments: `alphactl experiment hdmi [seconds]`".into(),
-        ));
-    }
-    let gap: u64 = arg.and_then(|a| a.parse().ok()).unwrap_or(5).clamp(1, 60);
-    let mut camera = connect(false)?;
-    let wait = |text: &str, seconds: u64| {
-        println!("{text}");
-        std::thread::sleep(Duration::from_secs(seconds));
-    };
-    println!(
-        "This finds out whether the camera's HDMI picture depends on a computer asking\n\
-         for live view. Watch the Cam Link picture and note what it shows at each step.\n"
-    );
-    wait(
-        "Step 1 (15 s): connected, asking for nothing. HDMI: black or picture?",
-        15,
-    );
-    match camera.experimental_live_view_frame() {
-        Ok(size) => println!("  fetched one live view frame ({size} bytes)"),
-        Err(e) => println!("  the camera refused a live view frame: {e}"),
-    }
-    wait(
-        "Step 2 (15 s): after ONE live view frame. HDMI: black or picture?",
-        15,
-    );
-    println!("Step 3 (60 s): one frame every {gap} s. HDMI: steady, flickering or black?");
-    for _ in 0..(60 / gap) {
-        match camera.experimental_live_view_frame() {
-            Ok(size) => println!("  frame, {size} bytes"),
-            Err(e) => println!("  refused: {e}"),
-        }
-        std::thread::sleep(Duration::from_secs(gap));
-    }
-    wait(
-        "Step 4 (15 s): stopped asking again. HDMI: black or picture?",
-        15,
-    );
-    println!("Done. Please report what HDMI showed in steps 1 to 4.");
     Ok(())
 }
 

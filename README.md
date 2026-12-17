@@ -93,26 +93,11 @@ used, so Imaging Edge remains functional.
 Pairing is required once. While Bluetooth Rmt Ctrl is on, the camera does not
 enter power save and cannot use the smartphone location link.
 
-## Camera mode
+## Known limitations
 
-Some bodies blank the HDMI output in Movie mode while a USB PC Remote session
-is open. Bluetooth does not affect HDMI.
-
-| Configuration | HDMI output | Control |
-| --- | --- | --- |
-| Stills mode (P, A, S, M), USB | expected to remain on (unconfirmed) | full |
-| Movie mode, Bluetooth only | on | zoom, focus, record, photo, C1, AF-ON |
-| Movie mode, USB with apply on demand | interrupted while changes are sent | full, on request |
-
-In a stills mode, set the still aspect ratio to 16:9 to match video framing.
-
-### Apply on demand
-
-**Settings > Use USB only when I press Apply.** Changes are collected in the
-window. **Apply to camera** connects, sends them, reads the result and
-disconnects. **Read from camera** refreshes the values without changing
-them. Presets are applied the same way. Record, photo, focus and zoom use
-Bluetooth in this mode.
+On the a6100 in Movie mode, the HDMI output is black while a USB PC Remote
+session is open and returns when the session is closed. Bluetooth does not
+affect HDMI.
 
 ## Recommended camera settings
 
@@ -144,7 +129,7 @@ absent, set Ctrl w/ Smartphone to Off, use a data-capable cable, and power
 cycle the camera.
 
 **HDMI output black in Movie mode with USB connected.** See
-[Camera mode](#camera-mode).
+[Known limitations](#known-limitations).
 
 **Bluetooth does not pair.** The camera must show its Pairing screen with
 Bluetooth Rmt Ctrl On. If Windows paired the camera previously, use

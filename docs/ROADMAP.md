@@ -34,8 +34,8 @@ Milestones in order. Requirement ids (P1, Z1, ...) refer to
 
 Progress (2026-12-16, real a6100): Bluetooth control works, also in Movie
 mode. With USB connected in Movie mode the camera blanks its HDMI output,
-which defeats the webcam use; whether a stills mode avoids this is the next
-thing to find out.
+until the USB session is closed. This is camera behaviour and is documented
+as a known limitation; the app does not work around it.
 
 Everything in [HARDWARE-TESTING.md](HARDWARE-TESTING.md). In short:
 

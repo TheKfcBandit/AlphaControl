@@ -35,9 +35,6 @@ pub struct Settings {
     pub zoom_speed: f32,
     /// Tips the user has closed for good.
     pub dismissed: Vec<String>,
-    /// Use USB only when asked: changes are collected in the window and
-    /// sent in one short connection when the user presses Apply.
-    pub apply_on_demand: bool,
     /// Ask GitHub on start whether a newer release exists.
     pub check_updates: bool,
 }
@@ -54,7 +51,6 @@ impl Default for Settings {
             bluetooth_name: String::new(),
             zoom_speed: 0.35,
             dismissed: Vec::new(),
-            apply_on_demand: false,
             check_updates: true,
         }
     }
