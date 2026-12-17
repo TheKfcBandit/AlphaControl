@@ -32,8 +32,10 @@ Milestones in order. Requirement ids (P1, Z1, ...) refer to
 
 ## M2: verified on a real a6100 (next)
 
-Progress: Bluetooth control was confirmed working on a real a6100 on
-2026-12-16. USB has not connected on real hardware yet.
+Progress (2026-12-16, real a6100): Bluetooth control works, also in Movie
+mode. With USB connected in Movie mode the camera blanks its HDMI output,
+which defeats the webcam use; whether a stills mode avoids this is the next
+thing to find out.
 
 Everything in [HARDWARE-TESTING.md](HARDWARE-TESTING.md). In short:
 

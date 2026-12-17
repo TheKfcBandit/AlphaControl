@@ -195,6 +195,31 @@ Every push is tested by CI. Downloads are built by the nightly and release
 workflows, which are started by hand; see
 [docs/RELEASING.md](docs/RELEASING.md).
 
+## Troubleshooting
+
+**"No camera connected" although the cable is in.** Run `alphactl doctor`. A
+camera in PC Remote mode shows as `054c:0d14`. If no such line appears, the
+PC does not see the camera: check that MENU > Network > Ctrl w/ Smartphone is
+Off, try a cable that carries data, and switch the camera off and on.
+
+**The HDMI picture goes black in Movie mode while USB is connected (a6100).**
+Seen on a real a6100: with the mode dial on Movie, the camera stops sending
+its picture over HDMI as long as the USB PC Remote connection is up. This is
+the camera's doing, not something AlphaControl switches. Options:
+
+- Run on Bluetooth only, with the USB cable unplugged. You keep zoom, focus,
+  record, photo, C1 and AF-ON. You lose everything that only USB carries:
+  changing exposure, white balance, colour, focus mode and area, presets,
+  battery level, and the app following changes made on the camera.
+- Set the look once, then unplug. Settings made over USB stay in the camera
+  after the cable is removed.
+- Try a stills mode on the dial (M, A, S or P). Whether HDMI stays on there
+  with USB connected has not been tested yet.
+
+**Bluetooth will not pair.** The camera must be showing its Pairing screen,
+and Bluetooth Rmt Ctrl must be On. If Windows paired the camera earlier in a
+different way, use Settings > Forget in AlphaControl and pair again.
+
 ## Reporting a problem
 
 Use the issue forms. For anything camera-related, include the output of
