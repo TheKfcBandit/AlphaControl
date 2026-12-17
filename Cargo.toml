@@ -4,7 +4,7 @@ members = ["crates/core", "crates/cli", "crates/app"]
 
 [workspace.package]
 version = "1.0.0"
-edition = "2026"
+edition = "2024"
 repository = "https://github.com/TheKfcBandit/AlphaControl"
 
 [profile.release]
