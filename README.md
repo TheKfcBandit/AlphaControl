@@ -15,12 +15,11 @@ Nightly builds are the artifacts of the latest
 [Nightly build](https://github.com/TheKfcBandit/AlphaControl/actions/workflows/nightly.yml)
 run (GitHub login required).
 
-| Platform | x64 | ARM64 |
+| Platform | Nightly | Release |
 | --- | --- | --- |
-| Windows, portable | `AlphaControl-windows-x64-portable` | `AlphaControl-windows-arm64-portable` |
-| Windows, installer | `AlphaControl-windows-x64-setup` | `AlphaControl-windows-arm64-setup` |
-| Linux | `AlphaControl-linux-x64` | `AlphaControl-linux-arm64` |
-| macOS | `AlphaControl-macos-x64` | `AlphaControl-macos-arm64` |
+| Windows | Portable: x64, ARM64 | Portable and installer: x64, ARM64 |
+| Linux | x64 | x64, ARM64 |
+| macOS | ARM64 | ARM64, x64 |
 
 | | Windows | Linux | macOS |
 | --- | :---: | :---: | :---: |
@@ -188,8 +187,23 @@ vendor id `054c` and a still image interface. If it is absent:
 <details>
 <summary>HDMI output is black in Movie mode while USB is connected</summary>
 
-Known behaviour of the a6100. The HDMI output returns when the USB session
-is closed (**Settings > Disconnect**). Bluetooth does not affect HDMI.
+A limitation of the camera, reported for the a6100 and a6400: in Movie mode
+the HDMI output is disabled while a USB PC Remote session is open. It
+returns when the session is closed (**Settings > Disconnect**). It cannot be
+changed from the computer. Options:
+
+- Movie mode with Bluetooth for zoom, focus and record. Connect USB only to
+  change settings.
+- A stills mode (P, A, S, M) with USB connected. See
+  [Stills mode over HDMI](docs/CAMERA-SETTINGS.md#stills-mode-over-hdmi) for
+  the settings this requires and its limits.
+
+</details>
+
+<details>
+<summary>Stills mode: black bars, exposure changes not visible, no continuous autofocus</summary>
+
+See [Stills mode over HDMI](docs/CAMERA-SETTINGS.md#stills-mode-over-hdmi).
 
 </details>
 

@@ -54,6 +54,30 @@ changed from AlphaControl over USB. All others are set on the camera.
 | Movie | AF Tracking Sens. | Standard | | camera |
 | Quality | Aspect Ratio | 16:9 when using a stills mode | Matches video framing | app |
 
+## Stills mode over HDMI
+
+Some bodies disable HDMI output in Movie mode while a USB PC Remote session
+is open. In a stills mode (P, A, S, M) the output stays on, with these
+settings:
+
+| Symptom | Menu | Setting | Value |
+| --- | --- | --- | --- |
+| Black bars left and right | Quality/Image Size | Aspect Ratio | 16:9 (app) |
+| Exposure changes not visible | Display/Auto Review | Live View Display | Setting Effect ON |
+| Autofocus only on half-press | AF | Pre-AF | On |
+| Autofocus only on half-press | AF | Focus Mode | Continuous AF (app) |
+
+Limits that settings do not remove:
+
+- The stills preview is output at a lower quality than the movie feed.
+- Pre-AF keeps focus roughly current but is not movie autofocus. Tracking is
+  active only while the shutter is half-pressed.
+- Movie-only settings (Record Setting, Auto Slow Shutter, movie exposure
+  mode) do not apply.
+
+For full video quality, use Movie mode with Bluetooth and connect USB only to
+change settings.
+
 ## Not relevant to webcam use
 
 Playback, flash, still quality and size, drive mode, bracketing, interval

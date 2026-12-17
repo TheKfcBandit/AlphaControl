@@ -3,7 +3,7 @@
 | Workflow | Trigger | Output |
 | --- | --- | --- |
 | Tests | Push, pull request | Test results. No downloads |
-| Nightly build | Manual | Workflow artifacts for Windows, Linux and macOS, x64 and ARM64 |
+| Nightly build | Manual | Workflow artifacts: Windows portable (x64, ARM64), Linux x64, macOS ARM64 |
 | Release | Manual | GitHub release with all downloads, checksums and source |
 
 ## Nightly build

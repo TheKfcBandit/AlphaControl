@@ -70,5 +70,6 @@ Constraints:
 
 ## Known camera behaviour
 
-- ILCE-6100, Movie mode: HDMI output is black while a USB PC Remote session
-  is open. Bluetooth does not affect HDMI.
+- ILCE-6100 and ILCE-6400, Movie mode: HDMI output is disabled while a USB
+  PC Remote session is open. Stills modes keep it on. Bluetooth does not
+  affect HDMI.

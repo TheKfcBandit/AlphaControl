@@ -1,6 +1,7 @@
 # The nightly build. Started by hand (Actions > Nightly build > Run
 # workflow); it does not run on its own. The downloads are the artifacts of
-# the run. Nothing is released.
+# the run. Nothing is released. To keep it quick it builds a subset: Windows
+# portable (x64, ARM64), Linux x64 and macOS ARM64. Releases build everything.
 name: Nightly build
 
 on:
@@ -27,3 +28,4 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}-nightly
       build: nightly ${{ needs.version.outputs.commit }}
+      full: false

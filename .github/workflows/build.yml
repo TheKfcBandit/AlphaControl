@@ -14,6 +14,12 @@ on:
         description: What the app says about itself, "release" or "nightly <commit>"
         required: true
         type: string
+      full:
+        description: >
+          Build everything (release). When false (nightly): no Windows
+          installer, Linux x64 only, macOS ARM64 only.
+        type: boolean
+        default: true
 
 jobs:
   windows:
@@ -46,6 +52,7 @@ jobs:
           Copy-Item target/${{ matrix.target }}/release/AlphaControl.exe, target/${{ matrix.target }}/release/alphactl.exe portable/
           Get-ChildItem portable | Format-Table Name, @{ n = 'Size (KB)'; e = { [math]::Round($_.Length / 1KB) } }
       - name: Build the installer
+        if: inputs.full
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -60,6 +67,7 @@ jobs:
           if-no-files-found: error
           path: portable/
       - uses: actions/upload-artifact@v4
+        if: inputs.full
         with:
           name: AlphaControl-windows-${{ matrix.arch }}-setup
           if-no-files-found: error
@@ -71,11 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: x64
-            runner: ubuntu-22.04
-          - arch: arm64
-            runner: ubuntu-22.04-arm
+        include: ${{ fromJSON(inputs.full && '[{"arch":"x64","runner":"ubuntu-22.04"},{"arch":"arm64","runner":"ubuntu-22.04-arm"}]' || '[{"arch":"x64","runner":"ubuntu-22.04"}]') }}
     env:
       ALPHACONTROL_BUILD: ${{ inputs.build }}
       NAME: AlphaControl-${{ inputs.version }}-linux-${{ matrix.arch }}
@@ -108,11 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: arm64
-            target: aarch64-apple-darwin
-          - arch: x64
-            target: x86_64-apple-darwin
+        include: ${{ fromJSON(inputs.full && '[{"arch":"arm64","target":"aarch64-apple-darwin"},{"arch":"x64","target":"x86_64-apple-darwin"}]' || '[{"arch":"arm64","target":"aarch64-apple-darwin"}]') }}
     env:
       ALPHACONTROL_BUILD: ${{ inputs.build }}
       VERSION: ${{ inputs.version }}

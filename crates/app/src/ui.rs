@@ -38,6 +38,29 @@ enum Via {
     Nothing,
 }
 
+/// A change made in the window that the camera has not confirmed yet.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Change {
+    /// A value picked from a list or a slider.
+    Value(i64),
+    /// Presses of the minus and plus buttons, added up.
+    Notches(i32),
+}
+
+struct Pending {
+    change: Change,
+    /// When the user last touched it. It is sent once they pause.
+    at: Instant,
+    /// When it went to the camera, and what the camera read then.
+    sent: Option<(Instant, Option<i64>)>,
+}
+
+/// Changes are sent once the user has paused for this long, so a burst of
+/// clicks becomes one command.
+const SEND_AFTER: Duration = Duration::from_millis(350);
+/// A sent change stops being shown after this long without confirmation.
+const CONFIRM_WITHIN: Duration = Duration::from_secs(4);
+
 pub struct App {
     cam: Worker,
     bt: BtWorker,
@@ -56,6 +79,8 @@ pub struct App {
     told: Vec<String>,
     demo: bool,
     updater: Updater,
+    /// Changes shown in the window ahead of the camera, by property code.
+    pending: HashMap<u16, Pending>,
 }
 
 const HOLD_REPEAT: Duration = Duration::from_millis(200);
@@ -94,6 +119,7 @@ impl App {
             updater.check(true);
         }
         Self {
+            pending: HashMap::new(),
             updater,
             cam,
             bt,
@@ -107,6 +133,120 @@ impl App {
             hold_sent: None,
             told: Vec::new(),
             demo,
+        }
+    }
+
+    /// Change a setting. The window shows it at once; the camera gets it
+    /// when the user pauses.
+    fn set_value(&mut self, code: u16, value: i64) {
+        self.pending.insert(
+            code,
+            Pending {
+                change: Change::Value(value),
+                at: Instant::now(),
+                sent: None,
+            },
+        );
+    }
+
+    /// One press of minus or plus. Presses in quick succession add up.
+    fn nudge(&mut self, code: u16, notches: i8) {
+        let mut total = notches as i32;
+        match self.pending.get(&code) {
+            Some(Pending {
+                change: Change::Notches(n),
+                sent: None,
+                ..
+            }) => total += n,
+            Some(Pending {
+                change: Change::Value(value),
+                sent: None,
+                ..
+            }) => self.cam.send(Command::Set {
+                code,
+                value: *value,
+            }),
+            _ => {}
+        }
+        if total == 0 {
+            self.pending.remove(&code);
+            return;
+        }
+        self.pending.insert(
+            code,
+            Pending {
+                change: Change::Notches(total.clamp(-100, 100)),
+                at: Instant::now(),
+                sent: None,
+            },
+        );
+    }
+
+    /// Send what the user has finished adjusting, and forget what the
+    /// camera has taken.
+    fn flush_pending(&mut self, ctx: &egui::Context, cam: &Snapshot) {
+        if self.pending.is_empty() {
+            return;
+        }
+        if !cam.connected {
+            self.pending.clear();
+            return;
+        }
+        self.pending.retain(|code, p| match p.sent {
+            Some((at, before)) => at.elapsed() < CONFIRM_WITHIN && cam.value(*code) == before,
+            None => true,
+        });
+        let mut wake = CONFIRM_WITHIN;
+        for (&code, p) in self.pending.iter_mut() {
+            if p.sent.is_some() {
+                wake = wake.min(Duration::from_millis(200));
+                continue;
+            }
+            let waited = p.at.elapsed();
+            if waited < SEND_AFTER {
+                wake = wake.min(SEND_AFTER - waited);
+                continue;
+            }
+            match p.change {
+                Change::Value(value) => self.cam.send(Command::Set { code, value }),
+                Change::Notches(notches) => self.cam.send(Command::Nudge {
+                    code,
+                    notches: notches as i8,
+                }),
+            }
+            p.sent = Some((Instant::now(), cam.value(code)));
+            wake = wake.min(Duration::from_millis(200));
+        }
+        // A value the camera already has needs no confirmation.
+        self.pending.retain(|code, p| match (p.change, p.sent) {
+            (Change::Value(value), Some((_, before))) => {
+                !before.is_some_and(|b| props::values_equal(*code, b, value))
+            }
+            _ => true,
+        });
+        if !self.pending.is_empty() {
+            ctx.request_repaint_after(wake);
+        }
+    }
+
+    /// The setting as the window should show it: the camera's report, with
+    /// a change that is still on its way laid over it. The second part is a
+    /// count of button presses not yet confirmed, such as "+2".
+    fn shown(&self, view: &props::PropertyView) -> (props::PropertyView, Option<String>) {
+        let mut view = view.clone();
+        match self.pending.get(&view.code).map(|p| p.change) {
+            Some(Change::Value(value)) => {
+                view.text = match view.options.iter().find(|o| o.value == value) {
+                    Some(option) => option.label.clone(),
+                    None => props::lookup(view.code)
+                        .map(|m| props::format_value(m.kind, value))
+                        .unwrap_or_else(|| value.to_string()),
+                };
+                view.value = Some(value);
+                (view, None)
+            }
+            Some(Change::Notches(n)) => (view, Some(format!("{n:+}"))),
+            None => (view, None),
         }
     }
 
@@ -189,6 +329,7 @@ impl eframe::App for App {
         self.take_notes(&ctx);
         let cam = self.cam.snapshot();
         let bt = self.bt.snapshot();
+        self.flush_pending(&ctx, &cam);
 
         egui::Panel::top("header")
             .frame(
@@ -721,9 +862,10 @@ impl App {
             code::ISO => "ISO",
             _ => "Exposure comp.",
         };
+        let (view, waiting) = self.shown(view);
         theme::tile().show(ui, |ui| {
             ui.set_width(width - 20.0);
-            ui.vertical(|ui| self.exposure_tile_body(ui, view, label));
+            ui.vertical(|ui| self.exposure_tile_body(ui, &view, label, waiting.as_deref()));
         });
     }
 
@@ -732,10 +874,16 @@ impl App {
         ui: &mut Ui,
         view: &alphacontrol_core::PropertyView,
         label: &str,
+        waiting: Option<&str>,
     ) {
         {
             ui.spacing_mut().item_spacing.y = 4.0;
-            ui.label(weak(label).small());
+            ui.horizontal(|ui| {
+                ui.label(weak(label).small());
+                if let Some(waiting) = waiting {
+                    ui.label(RichText::new(waiting).small().strong().color(ACCENT));
+                }
+            });
             let enabled = view.enabled;
             let value = egui::Button::new(
                 RichText::new(&view.text)
@@ -752,10 +900,7 @@ impl App {
                     for option in &view.options {
                         let selected = Some(option.value) == view.value;
                         if ui.selectable_label(selected, &option.label).clicked() {
-                            self.cam.send(Command::Set {
-                                code: view.code,
-                                value: option.value,
-                            });
+                            self.set_value(view.code, option.value);
                             ui.close();
                         }
                     }
@@ -767,10 +912,7 @@ impl App {
                 for (text, notches) in [("\u{2212}", -1i8), ("+", 1)] {
                     let button = wide_button(RichText::new(text).size(18.0), half, 30.0);
                     if ui.add_enabled(enabled, button).clicked() {
-                        self.cam.send(Command::Nudge {
-                            code: view.code,
-                            notches,
-                        });
+                        self.nudge(view.code, notches);
                     }
                 }
             });
@@ -786,7 +928,8 @@ impl App {
         let Some(prop) = cam.prop(code) else {
             return;
         };
-        let view = &prop.view;
+        let (view, _) = self.shown(&prop.view);
+        let view = &view;
         ui.horizontal(|ui| {
             let label_width = 138.0;
             ui.allocate_ui_with_layout(
@@ -811,10 +954,7 @@ impl App {
                                 if ui.selectable_label(selected, &option.label).clicked()
                                     && !selected
                                 {
-                                    self.cam.send(Command::Set {
-                                        code,
-                                        value: option.value,
-                                    });
+                                    self.set_value(code, option.value);
                                 }
                             }
                         });
@@ -848,7 +988,7 @@ impl App {
                     if released || clicked {
                         self.dragging.remove(&code);
                         if value != current {
-                            self.cam.send(Command::Set { code, value });
+                            self.set_value(code, value);
                         }
                     }
                 });

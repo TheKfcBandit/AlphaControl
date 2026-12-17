@@ -611,7 +611,12 @@ impl SonyCamera {
         match props::set_method(code, self.protocol) {
             SetMethod::Step(_) => {
                 self.step(code, notches)?;
-                self.wait_until(|c| c.current(code) != Some(before))?;
+                let moved = self.wait_until(|c| c.current(code) != Some(before))?;
+                // Several notches arrive one after another: let them finish.
+                if moved && notches.abs() > 1 && !self.timing.settle.is_zero() {
+                    sleep(self.timing.settle);
+                    self.refresh()?;
+                }
                 let value = self.current(code).unwrap_or(before);
                 Ok(SetOutcome {
                     value,
